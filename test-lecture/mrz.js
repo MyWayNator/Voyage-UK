@@ -186,9 +186,29 @@
     const i = l.slice(0, 8).indexOf(code3);
     return i >= 0 ? 2 - i : defaut;
   }
+  // Le moteur lit parfois un < comme une lettre (K, C, L, E…) dans les séries de remplissage.
+  // Une lettre isolée au milieu de < (au moins deux de chaque côté) est donc ramenée à <.
+  function nettoyerNoms(segment) {
+    return segment.replace(/(?<=<<)[A-Z](?=<<)/g, '<').replace(/(?<=<<)[A-Z]{1,2}<*$/g, m => '<'.repeat(m.length));
+  }
+  // Champ facultatif presque vide : on le considère comme entièrement vide.
+  function nettoyerFacultatif(l, debut, fin, posCle) {
+    const champ = l.slice(debut, fin + 1);
+    if ((champ.match(/</g) || []).length < champ.length * 0.6) return l;
+    let r = l.slice(0, debut) + '<'.repeat(champ.length) + l.slice(fin + 1);
+    if (!/[0-9]/.test(r[posCle])) r = r.slice(0, posCle) + '<' + r.slice(posCle + 1);
+    return r;
+  }
+  function nettoyerRemplissage(code, l) {
+    const x = l.slice();
+    if (code === 'TD3') { x[0] = x[0].slice(0, 5) + nettoyerNoms(x[0].slice(5)); x[1] = nettoyerFacultatif(x[1], 28, 41, 42); }
+    if (code === 'TD1') { x[2] = nettoyerNoms(x[2]); x[0] = nettoyerFacultatif(x[0], 15, 29, 29).slice(0, 30); }
+    if (code === 'CNI_ANCIENNE') { x[0] = x[0].slice(0, 5) + nettoyerNoms(x[0].slice(5, 30)) + x[0].slice(30); x[1] = x[1].slice(0, 13) + nettoyerNoms(x[1].slice(13, 27)) + x[1].slice(27); }
+    return x;
+  }
   function evaluer(code, lignes) {
     const f = FORMATS[code], compteur = { n: 0 };
-    const corr = lignes.map((l, i) => corriger(l, f.motifs[i], compteur));
+    const corr = nettoyerRemplissage(code, lignes.map((l, i) => corriger(l, f.motifs[i], compteur)));
     if (code === 'TD3' && corr[0][0] === '<') corr[0] = 'P' + corr[0].slice(1);
     if (code === 'TD1' && corr[0][0] === '<') corr[0] = 'I' + corr[0].slice(1);
     if (code === 'CNI_ANCIENNE' && /^[<I1][<D]/.test(corr[0])) corr[0] = 'ID' + corr[0].slice(2);
@@ -205,6 +225,8 @@
       }
     });
     const ok = r.controles.filter(k => k.ok).length;
+    const essentiels = r.controles.filter(k => ['Numéro', 'Date de naissance', "Date d'expiration"].includes(k.libelle));
+    r.essentielsOk = essentiels.every(k => k.ok);
     return Object.assign({ lignes: corr, corrections: compteur.n, ok }, r);
   }
   // Essaie le décalage repéré et ses voisins (±1) ; garde le meilleur nombre de contrôles,
