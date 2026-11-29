@@ -91,13 +91,13 @@ moyen est aussi utile : il indique si l'appli sera agréable à utiliser.
 - Le script ne peut agir que dans le dossier et le tableau qu'il a créés. Il n'est conçu pour rien
   d'autre.
 
-## Vérification déjà faite
+## Résultats
 
-Le vrai `Code.gs` a été exécuté dans une simulation des services Google (Drive, Sheets, redirection
-et en-têtes CORS du service web Apps Script), et la page a été testée contre lui : toutes les étapes
-passent.
+**Test réel du 29/11/2026 (compte Google personnel)** : toutes les étapes ont réussi, sauf une. Le
+Google Sheet transformait « =1+1 » en 2, même dans une cellule au format texte.
 
-Deux points restent à confirmer avec le vrai Google :
-
-- le comportement réel du Google Sheet sur le texte commençant par `=` ;
-- les temps de réponse réels (on peut s'attendre à 1 à 2 secondes par opération).
+- **Correction apportée** : toute valeur commençant par `=`, `+`, `-` ou `@` est écrite précédée
+  d'une apostrophe, ce qui force le texte. L'apostrophe n'apparaît pas dans la cellule.
+- **À faire** : coller le nouveau `Code.gs` dans Apps Script (en gardant votre empreinte), puis
+  Déployer → Gérer les déploiements → crayon → Version : « Nouvelle version ». Relancer ensuite le test.
+- **Temps de réponse mesuré** : environ 2 secondes par opération (de 1,3 à 2,9 s).

@@ -297,7 +297,7 @@ async function lancer() {
   } else if (bilan.ko === 0) {
     v.className = 'warn'; v.textContent = 'Verdict : faisable avec réserves (voir les lignes ATTENTION).';
   } else {
-    v.className = 'ko'; v.textContent = 'Verdict : une étape a échoué. Lisez la ligne ÉCHEC : la plupart du temps, c\'est un réglage du déploiement ou de l\'empreinte.';
+    v.className = 'ko'; v.textContent = 'Verdict : une étape a échoué. Lisez la ligne ÉCHEC pour la cause.';
   }
   $('#go').disabled = false;
 }

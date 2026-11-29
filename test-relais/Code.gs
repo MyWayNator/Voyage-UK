@@ -110,8 +110,10 @@ function traiter(req) {
       const feuille = tableau();
       const ligne = feuille.getLastRow() + 1;
       const plage = feuille.getRange(ligne, 1, 1, v.length);
-      plage.setNumberFormat('@'); // texte brut : pas de conversion des dates, zeros ni formules
-      plage.setValues([v]);
+      plage.setNumberFormat('@'); // texte brut : pas de conversion des dates ni des zeros en tete
+      // Le format texte ne suffit pas pour = + - @ en debut de valeur (teste le 29/11/2026 :
+      // "=1+1" devenait 2). L'apostrophe force le texte et n'apparait pas dans la cellule.
+      plage.setValues([v.map(x => /^[=+\-@]/.test(x) ? "'" + x : x)]);
       SpreadsheetApp.flush();
       return { ok: true, ligne: ligne };
     }
