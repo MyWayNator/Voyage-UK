@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test lecture des pièces</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a;
+    --line: #dcdcd6; --accent: #2f5fb3; --ok: #1e7a3c; --ko: #b3261e; --warn: #9a6200;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1d; --ink: #ecece8; --muted: #a5a59e;
+            --line: #3a3a36; --accent: #7aa2ec; --ok: #5fc27f; --ko: #f08a80; --warn: #e0b04a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.4rem; margin: 0 0 8px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 1rem; margin: 0 0 12px; }
+  .hint { color: var(--muted); font-size: .88rem; margin: 4px 0 0; }
+  .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .bouton { padding: 12px 16px; font: inherit; font-weight: 600; color: #fff; background: var(--accent);
+           border: 0; border-radius: 8px; cursor: pointer; flex: 1 1 200px; text-align: center; }
+  button.secondaire { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button:disabled { opacity: .5; cursor: wait; }
+  input[type=file] { display: none; }
+  label.option { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: .95rem; }
+  #camera { position: relative; margin-top: 12px; }
+  #camera video { width: 100%; border-radius: 8px; background: #000; display: block; }
+  #cadre { position: absolute; left: 5%; width: 90%; aspect-ratio: 1.5; top: 50%; transform: translateY(-50%);
+           border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  #apercu { max-width: 100%; border-radius: 8px; margin-top: 12px; display: block; }
+  #etat { margin-top: 8px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; margin-top: 8px; }
+  th, td { text-align: left; border-top: 1px solid var(--line); padding: 6px 4px; vertical-align: top; word-break: break-word; }
+  th { color: var(--muted); font-weight: 600; }
+  .ok { color: var(--ok); font-weight: 600; } .ko { color: var(--ko); font-weight: 600; } .warn { color: var(--warn); font-weight: 600; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; overflow-x: auto;
+        font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; white-space: pre; }
+  details { margin-top: 12px; } summary { cursor: pointer; color: var(--accent); }
+  textarea { width: 100%; min-height: 160px; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--ink);
+             background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test de faisabilité : lecture des pièces d'identité</h1>
+  <p class="lead">Cette page vérifie la lecture automatique des CNI (ancien et nouveau modèle) et des passeports :
+    bande MRZ avec ses chiffres de contrôle, puis texte imprimé (noms accentués, dates).
+    <strong>Tout est traité sur cet appareil</strong> : aucune image ni donnée n'est envoyée ou conservée.
+    Fermer ou recharger la page efface tout.</p>
+
+  <section>
+    <h2>1. Prendre la pièce</h2>
+    <div class="boutons">
+      <label class="bouton" for="fichier">Photo ou image</label>
+      <button id="btnCamera" class="secondaire" type="button">Caméra en direct</button>
+    </div>
+    <input id="fichier" type="file" accept="image/*">
+    <p class="hint">« Photo ou image » ouvre l'appareil photo ou la galerie. Pièce à plat, bien éclairée, sans reflet,
+      qui remplit presque toute la photo. Faire chaque face séparément : la MRZ est en bas du recto (ancienne CNI),
+      au verso (nouvelle CNI), en bas de la page photo (passeport).</p>
+    <label class="option"><input id="optVisuel" type="checkbox" checked> Lire aussi le texte imprimé (plus lent)</label>
+    <div id="camera" class="hidden">
+      <video id="video" playsinline muted autoplay></video>
+      <div id="cadre"></div>
+      <div class="boutons" style="margin-top:8px">
+        <button id="btnCapture" type="button">Capturer</button>
+        <button id="btnFermer" class="secondaire" type="button">Fermer la caméra</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Analyse</h2>
+    <canvas id="apercu" class="hidden"></canvas>
+    <div id="etat">En attente d'une image.</div>
+  </section>
+
+  <section id="blocResultats" class="hidden">
+    <h2>3. Résultats (affichés sur cet appareil uniquement)</h2>
+    <div id="resume"></div>
+    <table id="tabChamps"></table>
+    <table id="tabControles"></table>
+    <div id="visuel"></div>
+    <details><summary>Textes bruts lus</summary>
+      <p class="hint">MRZ lue (avant correction) :</p><pre id="brutMrz"></pre>
+      <p class="hint">Texte imprimé lu :</p><pre id="brutVisuel"></pre>
+    </details>
+  </section>
+
+  <section id="blocDiag" class="hidden">
+    <h2>4. Diagnostic à m'envoyer (sans aucune donnée personnelle)</h2>
+    <p class="hint">Ce résumé ne contient ni nom, ni date, ni numéro : seulement ce qui a réussi ou échoué et les temps.
+      Copiez-le après chaque essai et collez-le dans la conversation.</p>
+    <textarea id="diag" readonly></textarea>
+    <div class="boutons" style="margin-top:8px">
+      <button id="btnCopier" type="button">Copier le diagnostic</button>
+      <button id="btnEffacer" class="secondaire" type="button">Tout effacer</button>
+    </div>
+  </section>
+</main>
+
+<script src="lib/tesseract.min.js"></script>
+<script src="mrz.js"></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const BASE = new URL('lib/', location.href).href;
+let workerMrz = null, workerVisuel = null, source = '', essais = [], derniereMrz = null;
+
+// ---------- Moteurs OCR (chargés une fois, depuis ce site uniquement) ----------
+function etat(t) { $('#etat').textContent = t; }
+async function moteurMrz() {
+  if (!workerMrz) {
+    etat('Chargement du moteur de lecture MRZ (la première fois seulement)…');
+    workerMrz = await Tesseract.createWorker('eng', 1, { workerPath: BASE + 'worker.min.js', corePath: BASE, langPath: BASE });
+    await workerMrz.setParameters({
+      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<',
+      tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK
+    });
+  }
+  return workerMrz;
+}
+async function moteurVisuel() {
+  if (!workerVisuel) {
+    etat('Chargement du moteur de lecture du texte français (la première fois seulement)…');
+    workerVisuel = await Tesseract.createWorker('fra', 1, { workerPath: BASE + 'worker.min.js', corePath: BASE, langPath: BASE });
+  }
+  return workerVisuel;
+}
+
+// ---------- Préparation de l'image ----------
+function versCanvas(img, largeurCible) {
+  const w = img.width || img.videoWidth, h = img.height || img.videoHeight;
+  const k = Math.min(1, largeurCible / Math.max(w, h)) * Math.max(1, 1400 / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+function rogner(src, x, y, w, h) {
+  const c = document.createElement('canvas');
+  c.width = Math.round(src.width * w); c.height = Math.round(src.height * h);
+  c.getContext('2d').drawImage(src, src.width * x, src.height * y, c.width, c.height, 0, 0, c.width, c.height);
+  return c;
+}
+function pivoter(src, quart) {
+  const c = document.createElement('canvas');
+  c.width = src.height; c.height = src.width;
+  const g = c.getContext('2d');
+  g.translate(c.width / 2, c.height / 2); g.rotate(quart * Math.PI / 2);
+  g.drawImage(src, -src.width / 2, -src.height / 2);
+  return c;
+}
+// Niveaux de gris + seuil automatique (Otsu) : renforce le contraste de la MRZ.
+function binariser(src) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0);
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data, hist = new Array(256).fill(0);
+  for (let i = 0; i < d.length; i += 4) { const v = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; d[i] = v; hist[v]++; }
+  const total = d.length / 4; let somme = 0; for (let i = 0; i < 256; i++) somme += i * hist[i];
+  let sB = 0, wB = 0, max = 0, seuil = 127;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue; const wF = total - wB; if (!wF) break;
+    sB += t * hist[t]; const mB = sB / wB, mF = (somme - sB) / wF, v = wB * wF * (mB - mF) ** 2;
+    if (v > max) { max = v; seuil = t; }
+  }
+  for (let i = 0; i < d.length; i += 4) { const v = d[i] > seuil ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = v; }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+
+// ---------- Lecture de la MRZ ----------
+function niveauxGris(src) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d'); g.filter = 'grayscale(1) contrast(1.4)'; g.drawImage(src, 0, 0);
+  return c;
+}
+function incliner(src, degres) {
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.translate(c.width / 2, c.height / 2); g.rotate(degres * Math.PI / 180); g.drawImage(src, -src.width / 2, -src.height / 2);
+  return c;
+}
+// Marge blanche : le moteur lit mal un texte qui touche le bord de l'image.
+function marge(src, px = 32) {
+  const c = document.createElement('canvas'); c.width = src.width + 2 * px; c.height = src.height + 2 * px;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, px, px);
+  return c;
+}
+async function lireMrz(image) {
+  const w = await moteurMrz();
+  const orientations = image.height > image.width ? [0, 1, 3] : [0, 2];
+  const angles = [0, -2.5, 2.5];
+  const textes = [];
+  let meilleur = null, nbLectures = 0;
+  const essayer = async (src, q) => {
+    nbLectures++;
+    const { data } = await w.recognize(marge(src));
+    textes.push(data.text);
+    const r = MRZ.chercher(data.text);
+    if (r && (!meilleur || r.score > meilleur.r.score)) meilleur = { r, texte: data.text, pivot: q };
+    return meilleur && meilleur.r.score === 1;
+  };
+  for (const q of orientations) {
+    const img = q ? pivoter(image, q) : image;
+    for (const a of angles) {
+      etat(`Recherche de la MRZ${q ? ' (image pivotée)' : ''}${a ? ` (inclinaison ${a}°)` : ''}…`);
+      const zone = rogner(img, 0, 0.45, 1, 0.55), z = a ? incliner(zone, a) : zone;
+      if (await essayer(niveauxGris(z), q) || await essayer(binariser(z), q)) return Object.assign(meilleur, { nbLectures });
+    }
+    if (meilleur && meilleur.r.score >= 0.5) return Object.assign(meilleur, { nbLectures });
+  }
+  etat('Recherche de la MRZ (image entière)…');
+  await essayer(niveauxGris(image), 0);
+  return Object.assign(meilleur || { r: null, texte: textes.join('\n---\n'), pivot: 0 }, { nbLectures });
+}
+
+// ---------- Lecture du texte imprimé ----------
+const sansAccent = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z]/g, '');
+function distance(a, b) {
+  const m = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) m[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    m[i][j] = Math.min(m[i - 1][j] + 1, m[i][j - 1] + 1, m[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return m[a.length][b.length];
+}
+// Retrouve dans le texte imprimé la suite de mots qui correspond au nom de la MRZ (sans tenir compte des accents).
+function retrouver(texte, cibleMrz) {
+  const cle = sansAccent(cibleMrz);
+  if (!cle) return null;
+  const mots = texte.split(/[\s,;:]+/).map(m => m.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')).filter(Boolean);
+  let approche = null;
+  for (let n = 1; n <= 5; n++) for (let i = 0; i + n <= mots.length; i++) {
+    const seq = mots.slice(i, i + n).join(' '), k = sansAccent(seq);
+    if (k === cle) return { texte: seq, exact: true };
+    const d = distance(k, cle);
+    if (d <= Math.max(1, Math.floor(cle.length / 8)) && (!approche || d < approche.d)) approche = { texte: seq, exact: false, d };
+  }
+  return approche;
+}
+const MOIS = { JAN: 1, JANV: 1, FEV: 2, FEVR: 2, FEB: 2, MAR: 3, MARS: 3, AVR: 4, APR: 4, MAI: 5, MAY: 5, JUN: 6, JUIN: 6,
+  JUL: 7, JUIL: 7, AOU: 8, AOUT: 8, AUG: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DEC: 12 };
+function dates(texte) {
+  const out = [];
+  const re1 = /(?<!\d)(\d{2})[\s.\/-]{0,3}(\d{2})[\s.\/-]{0,3}((?:19|20)\d{2})(?!\d)/g;
+  const re2 = /(\d{1,2})\s+([A-ZÉÛa-zéû]{3,5})[A-Za-z./]*\s+((?:19|20)\d{2})/g;
+  let m;
+  while ((m = re1.exec(texte))) out.push({ iso: `${m[3]}-${m[2]}-${m[1]}`, index: m.index });
+  while ((m = re2.exec(texte))) {
+    const mois = MOIS[sansAccent(m[2])];
+    if (mois) out.push({ iso: `${m[3]}-${String(mois).padStart(2, '0')}-${m[1].padStart(2, '0')}`, index: m.index });
+  }
+  return out.filter(d => { const [a, m, j] = d.iso.split('-').map(Number); return m >= 1 && m <= 12 && j >= 1 && j <= 31; })
+    .sort((x, y) => x.index - y.index);
+}
+function dateApres(texte, motif) {
+  const m = texte.match(motif);
+  if (!m) return null;
+  const d = dates(texte.slice(m.index, m.index + 120));
+  return d.length ? d[0].iso : null;
+}
+async function lireVisuel(image, mrz) {
+  const w = await moteurVisuel();
+  etat('Lecture du texte imprimé…');
+  const { data } = await w.recognize(image);
+  const t = data.text;
+  const res = { texte: t, accents: [...new Set((t.match(/[\p{L}'-]*[À-ÖØ-öø-ÿ][\p{L}'-]*/gu) || []))].slice(0, 12), dates: dates(t).map(d => d.iso) };
+  res.expirationImprimee = dateApres(t, /valable\s+jusqu/i);
+  res.origineExpiration = res.expirationImprimee ? "« valable jusqu'au »" : null;
+  if (!res.expirationImprimee && res.dates.length > 1) {
+    res.expirationImprimee = [...res.dates].sort().at(-1);
+    res.origineExpiration = 'date la plus tardive lue (probable expiration)';
+  }
+  if (mrz) {
+    res.nom = retrouver(t, mrz.champs.nom);
+    res.prenoms = retrouver(t, mrz.champs.prenoms);
+    res.naissanceTrouvee = mrz.champs.naissance ? res.dates.includes(mrz.champs.naissance) : null;
+    res.expirationTrouvee = mrz.champs.expiration ? res.dates.includes(mrz.champs.expiration) : null;
+  }
+  return res;
+}
+
+// ---------- Affichage ----------
+const fr = iso => iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : (iso || '—');
+const echap = s => String(s ?? '—').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+function marque(ok, texteOk, texteKo, attention) {
+  if (ok === null || ok === undefined) return '<span class="warn">' + (attention || 'non vérifiable') + '</span>';
+  return ok ? `<span class="ok">${texteOk}</span>` : `<span class="ko">${texteKo}</span>`;
+}
+function afficher(mrz, vis, temps, info) {
+  $('#blocResultats').classList.remove('hidden');
+  $('#blocDiag').classList.remove('hidden');
+  const r = mrz.r;
+  $('#resume').innerHTML = r
+    ? `<p><strong>${echap(r.libelle)}</strong> — MRZ lue en ${temps.mrz} s, ${r.corrections} correction(s) automatique(s), `
+      + `${r.controles.filter(c => c.ok).length}/${r.controles.length} contrôles OK.</p>`
+      + (r.remarque ? `<p class="hint">${echap(r.remarque)}</p>` : '')
+    : `<p class="ko">Aucune MRZ lisible trouvée (${temps.mrz} s).</p><p class="hint">Si cette face n'a pas de MRZ (recto de la nouvelle CNI, verso de l'ancienne), c'est normal : seul le texte imprimé est lu.</p>`;
+
+  if (r && r.format === 'TD1') $('#resume').innerHTML += '<p class="hint">Nouvelle CNI : les noms et dates imprimés sont au recto. Scannez maintenant le recto pour la comparaison.</p>';
+  if (!r && mrz.comparee) $('#resume').innerHTML += '<p class="hint">Comparaison avec la MRZ de l\'essai précédent :</p>';
+  const rr = r || (mrz.comparee ? derniereMrz : null);
+  if (rr) {
+    const r = rr;
+    const c = r.champs, l = [];
+    const ligne = (nom, val, vis) => l.push(`<tr><td>${nom}</td><td>${echap(val)}</td><td>${vis ?? ''}</td></tr>`);
+    l.push('<tr><th>Champ</th><th>Lu dans la MRZ</th><th>Texte imprimé</th></tr>');
+    const vNom = vis && vis.nom, vPre = vis && vis.prenoms;
+    ligne('Nom', c.nom, vis ? (vNom ? `${echap(vNom.texte)} ${vNom.exact ? '<span class="ok">correspond</span>' : '<span class="warn">approchant</span>'}` : '<span class="ko">non retrouvé</span>') : '');
+    ligne('Prénoms', c.prenoms, vis ? (vPre ? `${echap(vPre.texte)} ${vPre.exact ? '<span class="ok">correspond</span>' : '<span class="warn">approchant</span>'}` : '<span class="ko">non retrouvés</span>') : '');
+    ligne('Sexe', c.sexe);
+    ligne('Date de naissance', fr(c.naissance), vis ? marque(vis.naissanceTrouvee, 'retrouvée', 'non retrouvée') : '');
+    ligne('Nationalité', c.nationalite);
+    ligne('Type / émetteur', `${c.type} / ${c.emetteur}`);
+    ligne('Numéro', c.numero);
+    if (c.delivrance) ligne('Délivrance', c.delivrance);
+    ligne("Date d'expiration", c.expiration ? fr(c.expiration) : 'absente de la MRZ',
+      vis ? (c.expiration ? marque(vis.expirationTrouvee, 'retrouvée', 'non retrouvée') : (vis.expirationImprimee ? fr(vis.expirationImprimee) : '<span class="warn">à lire au verso</span>')) : '');
+    $('#tabChamps').innerHTML = l.join('');
+    $('#tabControles').innerHTML = '<tr><th>Chiffre de contrôle</th><th>Résultat</th></tr>'
+      + r.controles.map(k => `<tr><td>${k.libelle}</td><td>${k.ok ? '<span class="ok">OK</span>' : `<span class="ko">faux (lu ${echap(k.lu)}, attendu ${k.attendu})</span>`}</td></tr>`).join('');
+  } else { $('#tabChamps').innerHTML = ''; $('#tabControles').innerHTML = ''; }
+
+  $('#visuel').innerHTML = vis
+    ? `<p>Texte imprimé lu en ${temps.visuel} s. Mots accentués repérés : ${vis.accents.length ? echap(vis.accents.join(', ')) : 'aucun'}.`
+      + ` Dates repérées : ${vis.dates.length ? vis.dates.map(fr).join(', ') : 'aucune'}.`
+      + (vis.expirationImprimee ? ` Date de validité imprimée : <strong>${fr(vis.expirationImprimee)}</strong> (${vis.origineExpiration}).` : '') + '</p>'
+      + '<p class="hint">« Correspond » est jugé sans tenir compte des accents : un accent manquant ou en trop doit être vérifié à l\'œil sur la pièce.</p>'
+      + (mrz.comparee ? '<p class="hint">Cette face n\'a pas de MRZ : comparaison faite avec la MRZ lue à l\'essai précédent.</p>' : '')
+    : '';
+  $('#brutMrz').textContent = r ? r.brutes.join('\n') + '\n\nAprès correction :\n' + r.lignes.join('\n') : mrz.texte;
+  $('#brutVisuel').textContent = vis ? vis.texte : '(non demandé)';
+
+  // Diagnostic anonyme : aucune valeur lue, seulement des états.
+  const d = {
+    essai: essais.length + 1, source: info.source, image: `${info.largeur}×${info.hauteur}`,
+    appareil: (navigator.userAgent.match(/iPhone|iPad|Android[^;)]*|Windows|Macintosh|Linux/) || ['?'])[0],
+    format: r ? r.format : (mrz.comparee ? 'aucune MRZ (comparée à l\'essai précédent)' : 'aucune MRZ'), pivot: mrz.pivot ? `${mrz.pivot * 90}°` : 'non',
+    tempsMrz_s: temps.mrz, lecturesMrz: mrz.nbLectures, corrections: r ? r.corrections : '-',
+    controles: r ? r.controles.map(k => `${k.libelle}:${k.ok ? 'OK' : 'KO'}`).join(', ') : '-',
+    longueurNom: r ? r.champs.nom.length : '-', nbPrenoms: r ? r.champs.prenoms.split(' ').filter(Boolean).length : '-',
+    texteImprime: vis ? {
+      temps_s: temps.visuel, nom: vis.nom ? (vis.nom.exact ? 'retrouvé exact' : 'approchant') : 'non retrouvé',
+      accentsDansNom: vis.nom ? /[À-ÖØ-öø-ÿ]/.test(vis.nom.texte) : '-',
+      prenoms: vis.prenoms ? (vis.prenoms.exact ? 'retrouvés exacts' : 'approchants') : 'non retrouvés',
+      naissance: vis.naissanceTrouvee, expiration: vis.expirationTrouvee, validiteImprimeeTrouvee: !!vis.expirationImprimee,
+      nbMotsAccentues: vis.accents.length, nbDates: vis.dates.length
+    } : 'non demandé'
+  };
+  essais.push(d);
+  $('#diag').value = essais.map(e => JSON.stringify(e)).join('\n');
+}
+
+// ---------- Déroulement ----------
+async function analyser(img, src) {
+  $('#fichier').disabled = true; $('#btnCamera').disabled = true;
+  try {
+    const image = versCanvas(img, 2200);
+    const ap = $('#apercu'); ap.classList.remove('hidden');
+    ap.width = image.width; ap.height = image.height; ap.getContext('2d').drawImage(image, 0, 0);
+    let t0 = performance.now();
+    const mrz = await lireMrz(image);
+    const temps = { mrz: ((performance.now() - t0) / 1000).toFixed(1) };
+    let vis = null;
+    if ($('#optVisuel').checked) {
+      t0 = performance.now();
+      const imgVis = mrz.pivot ? pivoter(image, mrz.pivot) : image;
+      // Une face sans MRZ (recto de la nouvelle CNI, verso de l'ancienne) est comparée à la MRZ de la même carte lue juste avant.
+      const autreFace = !mrz.r && derniereMrz && ['TD1', 'CNI_ANCIENNE'].includes(derniereMrz.format) ? derniereMrz : null;
+      const reference = mrz.r || autreFace;
+      mrz.comparee = !!autreFace;
+      vis = await lireVisuel(imgVis, reference);
+      temps.visuel = ((performance.now() - t0) / 1000).toFixed(1);
+    }
+    afficher(mrz, vis, temps, { source: src, largeur: image.width, hauteur: image.height });
+    derniereMrz = mrz.r || null;
+    etat('Analyse terminée.');
+  } catch (e) {
+    etat('Erreur : ' + e.message);
+  } finally {
+    $('#fichier').disabled = false; $('#btnCamera').disabled = false; $('#fichier').value = '';
+  }
+}
+
+$('#fichier').addEventListener('change', async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  let img;
+  try { img = await createImageBitmap(f, { imageOrientation: 'from-image' }); }
+  catch {
+    img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('format d\'image non lisible')); i.src = URL.createObjectURL(f); });
+  }
+  analyser(img, 'photo/image');
+});
+
+let flux = null;
+$('#btnCamera').addEventListener('click', async () => {
+  try {
+    flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+    $('#video').srcObject = flux;
+    $('#camera').classList.remove('hidden');
+  } catch (e) { etat('Caméra indisponible : ' + e.message + '. Utilisez « Photo ou image ».'); }
+});
+function fermerCamera() {
+  if (flux) flux.getTracks().forEach(t => t.stop());
+  flux = null; $('#camera').classList.add('hidden');
+}
+$('#btnFermer').addEventListener('click', fermerCamera);
+$('#btnCapture').addEventListener('click', () => {
+  const v = $('#video'), c = document.createElement('canvas');
+  // Ne garder que la zone du cadre (90 % de la largeur, format 1,5).
+  const w = v.videoWidth * 0.9, h = Math.min(v.videoHeight, w / 1.5);
+  c.width = w; c.height = h;
+  c.getContext('2d').drawImage(v, v.videoWidth * 0.05, (v.videoHeight - h) / 2, w, h, 0, 0, w, h);
+  fermerCamera();
+  analyser(c, 'caméra en direct');
+});
+
+$('#btnCopier').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#diag').value); etat('Diagnostic copié.'); }
+  catch { $('#diag').select(); etat('Sélectionnez le texte et copiez-le.'); }
+});
+$('#btnEffacer').addEventListener('click', () => location.reload());
+</script>
+</body>
+</html>
