@@ -11,9 +11,12 @@ Le projet est en phase de **cahier des charges** et de **tests de faisabilité**
 
 | Dossier | Rôle |
 | --- | --- |
-| [`test-nuage/`](test-nuage/) | Page de test : lecture et écriture d'un fichier chiffré sur le Nuage (apps.education.fr) depuis GitHub Pages. Voir [LISEZMOI](test-nuage/LISEZMOI.md). |
+| [`test-nuage/`](test-nuage/) | Test d'accès direct au Nuage (apps.education.fr). **Résultat du 29/11/2026 : refusé (CORS)**, en mode compte comme en mode lien de partage. Voir [LISEZMOI](test-nuage/LISEZMOI.md). |
+| [`test-relais/`](test-relais/) | Test du relais Google Apps Script : Drive chiffré + Google Sheet, sans compte Google pour les profs. Voir [LISEZMOI](test-relais/LISEZMOI.md). |
 
-Page de test en ligne (une fois GitHub Pages activé) : https://mywaynator.github.io/Voyage-UK/test-nuage/
+Pages de test en ligne :
+- https://mywaynator.github.io/Voyage-UK/test-nuage/
+- https://mywaynator.github.io/Voyage-UK/test-relais/
 
 ## Règle importante
 

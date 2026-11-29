@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test relais Apps Script</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a;
+    --line: #dcdcd6; --accent: #2f5fb3; --ok: #1e7a3c; --ko: #b3261e; --warn: #9a6200;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1d; --ink: #ecece8; --muted: #a5a59e;
+            --line: #3a3a36; --accent: #7aa2ec; --ok: #5fc27f; --ko: #f08a80; --warn: #e0b04a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.4rem; margin: 0 0 8px; }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+            padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 1rem; margin: 0 0 12px; }
+  label { display: block; font-weight: 600; font-size: .9rem; margin: 12px 0 4px; }
+  .hint { display: block; font-weight: 400; color: var(--muted); font-size: .82rem; }
+  input[type=text], input[type=password], input[type=url] {
+    width: 100%; padding: 10px; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 8px; }
+  .modes { display: flex; gap: 16px; flex-wrap: wrap; }
+  .modes label { font-weight: 400; margin: 0; display: flex; gap: 6px; align-items: center; }
+  button { margin-top: 16px; padding: 12px 20px; font: inherit; font-weight: 600; color: #fff;
+           background: var(--accent); border: 0; border-radius: 8px; cursor: pointer; width: 100%; }
+  button:disabled { opacity: .5; cursor: wait; }
+  ol#log { list-style: none; padding: 0; margin: 0; }
+  ol#log li { border-top: 1px solid var(--line); padding: 10px 0; }
+  ol#log li:first-child { border-top: 0; }
+  .st { font-weight: 700; display: inline-block; min-width: 64px; }
+  .ok { color: var(--ok); } .ko { color: var(--ko); } .warn { color: var(--warn); } .run { color: var(--muted); }
+  .detail { display: block; color: var(--muted); font-size: .88rem; white-space: pre-wrap; word-break: break-word; }
+  #verdict { font-weight: 600; margin-top: 12px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test de faisabilité : relais Google Apps Script</h1>
+  <p class="lead">Cette page vérifie qu'une appli hébergée sur GitHub Pages peut enregistrer des fiches chiffrées
+    dans un Google Drive et écrire dans un Google Sheet, via un relais Apps Script, sans que les profs aient de
+    compte Google. Elle vérifie aussi que le relais refuse toute demande sans mot de passe valide.
+    Les données testées sont fictives ; rien n'est mémorisé par la page.</p>
+
+  <section>
+    <h2>1. Mot de passe de test et empreinte</h2>
+    <label for="mdp">Mot de passe de test d'un prof
+      <span class="hint">12 caractères minimum. Il sert à la fois à prouver l'accès au relais et à chiffrer la fiche.</span></label>
+    <input id="mdp" type="password" autocomplete="off">
+    <button id="calc" type="button">Calculer l'empreinte à coller dans le script</button>
+    <label for="empreinte">Empreinte
+      <span class="hint">À copier dans Code.gs, à la place de COLLER_ICI_… (ligne EMPREINTES). Ce n'est pas le mot de passe et elle ne permet pas de le retrouver.</span></label>
+    <input id="empreinte" type="text" readonly placeholder="(cliquez sur le bouton ci-dessus)">
+  </section>
+
+  <section>
+    <h2>2. Adresse du relais</h2>
+    <label for="url">URL de l'application web Apps Script
+      <span class="hint">Donnée après « Déployer → Nouveau déploiement », de la forme https://script.google.com/macros/s/…/exec</span></label>
+    <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+    <button id="go">Lancer les tests</button>
+  </section>
+
+  <section>
+    <h2>3. Résultats</h2>
+    <ol id="log"><li class="run">Aucun test lancé.</li></ol>
+    <div id="verdict"></div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+class Bloque extends Error {}
+class Echec extends Error {}
+
+function addLine(title) {
+  const li = document.createElement('li');
+  li.innerHTML = '<span class="st run">…</span> <span class="t"></span><span class="detail"></span>';
+  li.querySelector('.t').textContent = title;
+  $('#log').appendChild(li);
+  return {
+    set(status, detail) {
+      const st = li.querySelector('.st');
+      st.className = 'st ' + status;
+      st.textContent = { ok: 'OK', ko: 'ÉCHEC', warn: 'ATTENTION', run: '…' }[status];
+      li.querySelector('.detail').textContent = detail || '';
+    }
+  };
+}
+
+// ---------- Jeton d'accès et chiffrement ----------
+// Jeton = PBKDF2(mot de passe, sel fixe de l'appli). Le relais ne connaît que SHA-256(jeton).
+async function jetonDepuis(mdp) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(mdp), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: enc.encode('voyage-uk/jeton-acces/v1'), iterations: 300000, hash: 'SHA-256' }, base, 256);
+  return hex(bits);
+}
+async function empreinteDe(jeton) {
+  return hex(await crypto.subtle.digest('SHA-256', enc.encode(jeton)));
+}
+async function cle(mdp, sel) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(mdp), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: sel, iterations: 600000, hash: 'SHA-256' },
+    base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function chiffrer(obj, mdp) {
+  const sel = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await cle(mdp, sel), enc.encode(JSON.stringify(obj)));
+  return JSON.stringify({ format: 'test-voyage-1', sel: b64(sel), iv: b64(iv), donnees: b64(ct) });
+}
+async function dechiffrer(texte, mdp) {
+  const env = JSON.parse(texte);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, await cle(mdp, unb64(env.sel)), unb64(env.donnees));
+  return JSON.parse(dec.decode(pt));
+}
+
+function verifMdp() {
+  const m = $('#mdp').value;
+  if (m.length < 12) throw new Echec('Le mot de passe de test doit faire au moins 12 caractères.');
+  return m;
+}
+
+$('#calc').addEventListener('click', async () => {
+  try {
+    $('#empreinte').value = 'Calcul…';
+    $('#empreinte').value = await empreinteDe(await jetonDepuis(verifMdp()));
+  } catch (e) { $('#empreinte').value = e.message; }
+});
+
+// ---------- Appel du relais ----------
+// Requête "simple" (POST en text/plain, sans en-tête personnalisé) : pas de vérification préalable CORS.
+async function relais(url, corps) {
+  const t0 = performance.now();
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', body: JSON.stringify(corps), redirect: 'follow', credentials: 'omit', cache: 'no-store' });
+  } catch (e) { throw new Bloque(e.message); }
+  const ms = Math.round(performance.now() - t0);
+  const texte = await res.text();
+  let r;
+  try { r = JSON.parse(texte); }
+  catch {
+    throw new Echec(`Réponse inattendue (HTTP ${res.status}). Le déploiement est-il bien « Application Web », exécuté « en tant que moi », accessible à « Tout le monde » ? Début de la réponse : ${texte.slice(0, 120)}`);
+  }
+  r._ms = ms;
+  return r;
+}
+
+const FICHE = {
+  nom: 'LE GALL-PÉRÈS', nomMRZ: 'LE<GALL<PERES', prenoms: 'Zoé Anaïs', sexe: 'F',
+  naissance: '2011-03-14', lieuNaissance: "Saint-Brieuc (Côtes-d'Armor)",
+  piece: 'CNI nouveau modèle', numero: 'FICTIF0001', expiration: '2031-05-20',
+  note: 'Fiche FICTIVE créée par la page de test'
+};
+const LIGNE_SHEET = ['TEST FICTIF', 'LE GALL-PÉRÈS', 'Zoé Anaïs', '2011-03-14', '007', '=1+1', "Côtes-d'Armor"];
+
+async function lancer() {
+  $('#go').disabled = true;
+  $('#log').innerHTML = '';
+  $('#verdict').textContent = '';
+  const bilan = { ok: 0, warn: 0, ko: 0, bloque: false };
+  const temps = [];
+  let url, mdp, jeton, nom, v1, v2, ligne;
+
+  async function etape(titre, fn, { critique = true } = {}) {
+    const l = addLine(titre);
+    try {
+      const r = await fn();
+      const [st, txt] = Array.isArray(r) ? r : ['ok', r];
+      l.set(st, txt); bilan[st]++;
+    } catch (e) {
+      if (e instanceof Bloque) {
+        bilan.bloque = true;
+        l.set('ko', "Le navigateur a bloqué la requête. Vérifiez l'URL (elle doit finir par /exec) et que le déploiement "
+          + "est accessible à « Tout le monde ». Console (F12) pour le détail. Détail : " + e.message);
+      } else l.set('ko', e.message);
+      bilan.ko++;
+      if (critique) throw e;
+    }
+  }
+  const appel = async corps => { const r = await relais(url, Object.assign({ jeton }, corps)); temps.push(r._ms); return r; };
+  const attendu = (r, quoi) => { if (!r.ok) throw new Echec(`${quoi} : refusé par le relais (${r.erreur}${r.detail ? ' : ' + r.detail : ''}).`); return r; };
+
+  try {
+    await etape('Configuration', async () => {
+      url = $('#url').value.trim();
+      if (!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(url))
+        throw new Echec("L'URL doit être celle de l'application web Apps Script (https://script.google.com/macros/s/…/exec).");
+      mdp = verifMdp();
+      if (!window.isSecureContext || !crypto.subtle) throw new Echec('Chiffrement indisponible : ouvrez la page en https.');
+      jeton = await jetonDepuis(mdp);
+      return 'Jeton d\'accès calculé. Origine de la page : ' + location.origin;
+    });
+
+    await etape('Le relais refuse une demande sans mot de passe', async () => {
+      const r = await relais(url, { action: 'lister' });
+      if (r.ok) throw new Echec('DANGER : le relais a répondu sans jeton. Ne pas utiliser ce déploiement.');
+      if (r.erreur !== 'refuse') throw new Echec('Réponse inattendue : ' + r.erreur);
+      return `Refus attendu (en ${r._ms} ms). Le relais répond bien depuis GitHub Pages.`;
+    });
+
+    await etape('Le relais refuse un mauvais mot de passe', async () => {
+      const faux = await jetonDepuis(mdp + 'x');
+      const r = await relais(url, { action: 'lister', jeton: faux });
+      if (r.ok) throw new Echec('DANGER : le relais a accepté un mauvais mot de passe.');
+      return 'Refus attendu.';
+    });
+
+    await etape('Accès avec le bon mot de passe (liste du dossier)', async () => {
+      const r = await appel({ action: 'lister' });
+      if (!r.ok && r.erreur === 'refuse')
+        throw new Echec("Refusé : l'empreinte collée dans Code.gs ne correspond pas à ce mot de passe, ou le script n'a pas été redéployé après la modification (Déployer → Gérer les déploiements → Modifier → Nouvelle version).");
+      attendu(r, 'Liste');
+      return `Accès accordé. ${r.fichiers.length} fichier(s) dans le dossier de test.`;
+    });
+
+    let contenu;
+    await etape('Chiffrement de la fiche fictive', async () => {
+      contenu = await chiffrer(FICHE, mdp);
+      return 'Extrait de ce que verra Google : ' + JSON.parse(contenu).donnees.slice(0, 48) + '…';
+    });
+
+    nom = `test-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+    await etape('Écriture du fichier chiffré dans le Drive', async () => {
+      const r = attendu(await appel({ action: 'ecrire', nom, contenu, version: null }), 'Écriture');
+      v1 = r.version;
+      return `Fichier « ${nom} » créé en ${r._ms} ms.`;
+    });
+
+    await etape('Relecture et déchiffrement', async () => {
+      const r = attendu(await appel({ action: 'lire', nom }), 'Lecture');
+      const relu = await dechiffrer(r.contenu, mdp);
+      if (JSON.stringify(relu) !== JSON.stringify(FICHE)) throw new Echec('Contenu relu différent du contenu écrit.');
+      if (r.version !== v1) return ['warn', 'Contenu identique, mais numéro de version différent de celui annoncé à l\'écriture.'];
+      return `Relu et déchiffré à l'identique en ${r._ms} ms : ${relu.nom}, ${relu.prenoms}.`;
+    });
+
+    await etape('Mise à jour avec la bonne version', async () => {
+      const maj = await chiffrer(Object.assign({}, FICHE, { note: 'Fiche FICTIVE modifiée' }), mdp);
+      const r = attendu(await appel({ action: 'ecrire', nom, contenu: maj, version: v1 }), 'Mise à jour');
+      v2 = r.version;
+      return 'Mise à jour acceptée.';
+    });
+
+    await etape('Détection de conflit : écriture avec une version périmée', async () => {
+      const r = await appel({ action: 'ecrire', nom, contenu, version: v1 });
+      if (!r.ok && r.erreur === 'conflit') return 'Écriture refusée : deux profs ne pourront pas s\'écraser mutuellement.';
+      if (r.ok) throw new Echec('Le relais a accepté l\'écrasement : la détection de conflit ne fonctionne pas.');
+      throw new Echec('Réponse inattendue : ' + r.erreur);
+    }, { critique: false });
+
+    await etape('Google Sheet : écriture d\'une ligne fictive', async () => {
+      const r = attendu(await appel({ action: 'sheet_ajouter', valeurs: LIGNE_SHEET }), 'Écriture Sheet');
+      ligne = r.ligne;
+      return `Ligne ${ligne} écrite en ${r._ms} ms.`;
+    }, { critique: false });
+
+    if (ligne) await etape('Google Sheet : relecture sans altération', async () => {
+      const r = attendu(await appel({ action: 'sheet_lire_ligne', ligne }), 'Lecture Sheet');
+      const diff = LIGNE_SHEET.map((v, i) => v === r.valeurs[i] ? null : `« ${v} » relu « ${r.valeurs[i]} »`).filter(Boolean);
+      if (diff.length) throw new Echec('Valeurs modifiées par le Sheet : ' + diff.join(' ; '));
+      return 'Accents, date, zéros en tête (007) et texte commençant par « = » relus à l\'identique.';
+    }, { critique: false });
+
+    if (ligne) await etape('Google Sheet : suppression de la ligne fictive', async () => {
+      attendu(await appel({ action: 'sheet_supprimer_ligne', ligne }), 'Suppression ligne');
+      return 'Ligne supprimée.';
+    }, { critique: false });
+
+    await etape('Suppression du fichier de test (corbeille du Drive)', async () => {
+      attendu(await appel({ action: 'supprimer', nom }), 'Suppression');
+      return 'Fichier placé dans la corbeille du Drive.';
+    }, { critique: false });
+  } catch (e) { /* étape critique en échec */ }
+
+  const moy = temps.length ? Math.round(temps.reduce((a, b) => a + b, 0) / temps.length) : null;
+  if (moy) addLine('Temps de réponse moyen du relais').set('ok', `${moy} ms par opération (${temps.length} opérations).`);
+
+  const v = $('#verdict');
+  if (bilan.ko === 0 && bilan.warn === 0) {
+    v.className = 'ok'; v.textContent = 'Verdict : faisable. Le relais Apps Script convient comme stockage partagé et pour le Google Sheet.';
+  } else if (bilan.ko === 0) {
+    v.className = 'warn'; v.textContent = 'Verdict : faisable avec réserves (voir les lignes ATTENTION).';
+  } else {
+    v.className = 'ko'; v.textContent = 'Verdict : une étape a échoué. Lisez la ligne ÉCHEC : la plupart du temps, c\'est un réglage du déploiement ou de l\'empreinte.';
+  }
+  $('#go').disabled = false;
+}
+
+$('#go').addEventListener('click', lancer);
+</script>
+</body>
+</html>
