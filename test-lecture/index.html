@@ -261,13 +261,15 @@ function distance(a, b) {
 function retrouver(texte, cibleMrz) {
   const cle = sansAccent(cibleMrz);
   if (!cle) return null;
-  const mots = texte.split(/[\s,;:]+/).map(m => m.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')).filter(Boolean);
+  // Les lignes de MRZ (avec des <) sont exclues : on cherche le texte imprimé, pas la MRZ.
+  const mots = texte.split(/[\s,;:]+/).filter(m => !m.includes('<'))
+    .map(m => m.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')).filter(Boolean);
   let approche = null;
   for (let n = 1; n <= 5; n++) for (let i = 0; i + n <= mots.length; i++) {
     const seq = mots.slice(i, i + n).join(' '), k = sansAccent(seq);
     if (k === cle) return { texte: seq, exact: true };
     const d = distance(k, cle);
-    if (d <= Math.max(1, Math.floor(cle.length / 8)) && (!approche || d < approche.d)) approche = { texte: seq, exact: false, d };
+    if (cle.length >= 5 && d <= Math.max(1, Math.floor(cle.length / 8)) && (!approche || d < approche.d)) approche = { texte: seq, exact: false, d };
   }
   return approche;
 }
@@ -299,7 +301,7 @@ function separerNoms(texte, nomComplet) {
   for (let k = mots.length - 1; k >= 1; k--) {
     const nom = mots.slice(0, k).join(' '), prenoms = mots.slice(k).join(' ');
     const a = retrouver(texte, nom), b = retrouver(texte, prenoms);
-    if (a && b) return { nom: a, prenoms: b };
+    if (a && b && a.exact && b.exact) return { nom: a, prenoms: b };
   }
   return null;
 }
