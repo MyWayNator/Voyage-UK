@@ -98,6 +98,5 @@ Google Sheet transformait « =1+1 » en 2, même dans une cellule au format text
 
 - **Correction apportée** : toute valeur commençant par `=`, `+`, `-` ou `@` est écrite précédée
   d'une apostrophe, ce qui force le texte. L'apostrophe n'apparaît pas dans la cellule.
-- **À faire** : coller le nouveau `Code.gs` dans Apps Script (en gardant votre empreinte), puis
-  Déployer → Gérer les déploiements → crayon → Version : « Nouvelle version ». Relancer ensuite le test.
-- **Temps de réponse mesuré** : environ 2 secondes par opération (de 1,3 à 2,9 s).
+- **Second test réel (même jour, après correction)** : toutes les étapes OK, verdict « faisable ».
+- **Temps de réponse mesuré** : environ 2 secondes par opération (de 1,3 à 2,9 s ; 1,9 s en moyenne au second test).
