@@ -33,7 +33,8 @@ même carte à la suite.
 4. Recommencez avec les autres faces et les autres pièces. Le diagnostic s'allonge à chaque essai :
    copiez-le une seule fois, à la fin.
 5. Faites aussi un ou deux essais avec **« Caméra en direct »**, en plaçant la pièce dans le cadre
-   blanc, pour comparer avec le mode photo.
+   blanc, pour comparer avec le mode photo. (Corrigé le 29/11/2026 : le cadre était décalé vers le
+   bas par rapport à la zone réellement capturée, ce qui coupait la MRZ.)
 6. Collez le diagnostic dans la conversation, en précisant l'appareil (par exemple « iPhone 12 »,
    « tablette Samsung »).
 

@@ -29,10 +29,11 @@
   button:disabled { opacity: .5; cursor: wait; }
   input[type=file] { display: none; }
   label.option { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: .95rem; }
-  #camera { position: relative; margin-top: 12px; }
-  #camera video { width: 100%; border-radius: 8px; background: #000; display: block; }
-  #cadre { position: absolute; left: 5%; width: 90%; aspect-ratio: 1.5; top: 50%; transform: translateY(-50%);
-           border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
+  #camera { margin-top: 12px; }
+  #visee { position: relative; overflow: hidden; border-radius: 8px; }
+  #visee video { width: 100%; background: #000; display: block; }
+  #cadre { position: absolute; border: 3px solid #fff; border-radius: 12px;
+           box-shadow: 0 0 0 9999px rgba(0,0,0,.35); pointer-events: none; }
   #apercu { max-width: 100%; border-radius: 8px; margin-top: 12px; display: block; }
   #etat { margin-top: 8px; color: var(--muted); }
   table { width: 100%; border-collapse: collapse; font-size: .92rem; margin-top: 8px; }
@@ -67,8 +68,11 @@
       au verso (nouvelle CNI), en bas de la page photo (passeport).</p>
     <label class="option"><input id="optVisuel" type="checkbox" checked> Lire aussi le texte imprimé (plus lent)</label>
     <div id="camera" class="hidden">
-      <video id="video" playsinline muted autoplay></video>
-      <div id="cadre"></div>
+      <div id="visee">
+        <video id="video" playsinline muted autoplay></video>
+        <div id="cadre"></div>
+      </div>
+      <p class="hint">Placez la pièce dans le cadre blanc, à plat, sans reflet, puis touchez « Capturer ».</p>
       <div class="boutons" style="margin-top:8px">
         <button id="btnCapture" type="button">Capturer</button>
         <button id="btnFermer" class="secondaire" type="button">Fermer la caméra</button>
@@ -449,11 +453,24 @@ $('#fichier').addEventListener('change', async e => {
 });
 
 let flux = null;
+// Cadre de visée au format d'une carte (1,5), centré sur la vidéo et toujours contenu dedans.
+function placerCadre() {
+  const v = $('#video'), c = $('#cadre');
+  const W = v.clientWidth, H = v.clientHeight;
+  if (!W || !H) return;
+  let w = W * 0.9, h = w / 1.5;
+  if (h > H * 0.9) { h = H * 0.9; w = h * 1.5; }
+  Object.assign(c.style, { width: w + 'px', height: h + 'px', left: (W - w) / 2 + 'px', top: (H - h) / 2 + 'px' });
+}
+window.addEventListener('resize', placerCadre);
+$('#video').addEventListener('loadedmetadata', placerCadre);
+$('#video').addEventListener('resize', placerCadre);
 $('#btnCamera').addEventListener('click', async () => {
   try {
     flux = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
     $('#video').srcObject = flux;
     $('#camera').classList.remove('hidden');
+    placerCadre();
   } catch (e) { etat('Caméra indisponible : ' + e.message + '. Utilisez « Photo ou image ».'); }
 });
 function fermerCamera() {
@@ -462,11 +479,15 @@ function fermerCamera() {
 }
 $('#btnFermer').addEventListener('click', fermerCamera);
 $('#btnCapture').addEventListener('click', () => {
-  const v = $('#video'), c = document.createElement('canvas');
-  // Ne garder que la zone du cadre (90 % de la largeur, format 1,5).
-  const w = v.videoWidth * 0.9, h = Math.min(v.videoHeight, w / 1.5);
-  c.width = w; c.height = h;
-  c.getContext('2d').drawImage(v, v.videoWidth * 0.05, (v.videoHeight - h) / 2, w, h, 0, 0, w, h);
+  const v = $('#video'), rv = v.getBoundingClientRect(), rc = $('#cadre').getBoundingClientRect();
+  // Conversion de la zone affichée du cadre en pixels de la vidéo, avec 8 % de marge de chaque côté.
+  const k = v.videoWidth / rv.width;
+  const mx = rc.width * 0.08, my = rc.height * 0.08;
+  const x0 = Math.max(0, (rc.left - rv.left - mx) * k), y0 = Math.max(0, (rc.top - rv.top - my) * k);
+  const x1 = Math.min(v.videoWidth, (rc.right - rv.left + mx) * k), y1 = Math.min(v.videoHeight, (rc.bottom - rv.top + my) * k);
+  const c = document.createElement('canvas');
+  c.width = Math.round(x1 - x0); c.height = Math.round(y1 - y0);
+  c.getContext('2d').drawImage(v, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
   fermerCamera();
   analyser(c, 'caméra en direct');
 });
