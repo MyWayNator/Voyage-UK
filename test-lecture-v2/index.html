@@ -185,7 +185,8 @@ function afficher(r, temps, info) {
     const ligne = (nom, val) => l.push(`<tr><td>${nom}</td><td>${val}</td></tr>`);
     l.push('<tr><th>Champ</th><th>Lu dans la MRZ</th></tr>');
     ligne('Nom', echap(c.nom));
-    ligne('Prénoms', echap(c.prenoms || '—'));
+    ligne('Prénoms', echap(c.prenoms || '—') + (c.prenomsTronques
+      ? '<br><span class="warn">Zone des prénoms remplie jusqu\'au bout : prénoms probablement coupés. Les compléter depuis la pièce.</span>' : ''));
     ligne('Sexe', echap(c.sexe));
     ligne('Date de naissance', fr(c.naissance));
     ligne('Nationalité', echap(c.nationalite));
@@ -209,7 +210,7 @@ function afficher(r, temps, info) {
     format: r ? r.type : 'aucune MRZ', temps_s: temps, etapes: r ? r.etapes : '-',
     controles: r ? r.controles.map(k => `${k.libelle}:${k.ok ? 'OK' : 'KO'}`).join(', ') : '-',
     tousOk: r ? r.valide : false, confiance: r ? Math.round(r.confiance * 100) : '-', corrections: r ? r.corrections : '-',
-    longueurNom: r ? r.champs.nom.length : '-', nbPrenoms: r ? (r.champs.prenoms ? r.champs.prenoms.split(' ').length : 0) : '-',
+    longueurNom: r ? r.champs.nom.length : '-', prenomsTronques: r ? !!r.champs.prenomsTronques : '-', nbPrenoms: r ? (r.champs.prenoms ? r.champs.prenoms.split(' ').length : 0) : '-',
     dates: r ? `${r.champs.naissance ? 'naissance OK' : 'naissance illisible'}${r.type === 'FRCNI' ? '' : (r.champs.expiration ? ', expiration OK' : ', expiration illisible')}` : '-'
   });
   $('#diag').value = essais.map(e => JSON.stringify(e)).join('\n');

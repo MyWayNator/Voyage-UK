@@ -823,6 +823,9 @@
         nom: nettoie(l[0].slice(5, 30)), prenoms: nettoie(l[1].slice(13, 27)), numero: l[1].slice(0, 12),
         nationalite: 'FRA', naissance: formaterDate(l[1].slice(27, 33), 'birth'), sexe: l[1][34], expiration: null
       });
+      // la zone des prénoms (14 caractères) ou du nom (25) remplie jusqu'au bout : texte probablement coupé
+      c.prenomsTronques = l[1][26] !== '<';
+      c.nomTronque = l[0][29] !== '<';
       const aa = l[1].slice(0, 2), mm = l[1].slice(2, 4);
       if (/^\d{4}$/.test(aa + mm) && +mm >= 1 && +mm <= 12) c.delivrance = `${+aa >= 80 ? 19 : 20}${aa}-${mm}`;
       return c;
@@ -830,6 +833,7 @@
     if (type === 'TD1') {
       const long = numeroTD1Long(l);
       const [nom, prenoms] = noms(l[2]);
+      c.prenomsTronques = l[2][29] !== '<';
       return Object.assign(c, {
         nom, prenoms, numero: long ? long[0] : l[0].slice(5, 14).replace(/<+/g, ''),
         naissance: formaterDate(l[1].slice(0, 6), 'birth'), sexe: l[1][7],
@@ -837,6 +841,7 @@
       });
     }
     const [nom, prenoms] = noms(l[0].slice(5));
+    c.prenomsTronques = l[0].at(-1) !== '<';
     return Object.assign(c, {
       nom, prenoms, numero: l[1].slice(0, 9).replace(/<+/g, ''), nationalite: l[1].slice(10, 13).replace(/<+/g, ''),
       naissance: formaterDate(l[1].slice(13, 19), 'birth'), sexe: l[1][20], expiration: formaterDate(l[1].slice(21, 27), 'expiry')
