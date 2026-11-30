@@ -65,7 +65,8 @@ le retour, orange si elle expire moins de 3 mois après.
 
 - **Accent lu avec assurance mais faux.** Si le moteur est sûr de lui sur une lettre fausse, par
   exemple « Anais » au lieu de « Anaïs » sur une image dégradée, le champ peut sortir vert. La
-  validation par un prof reste nécessaire avant le manifeste. Le fichier officiel des prénoms (INSEE)
-  permettrait de signaler les prénoms qui existent sous deux orthographes ; il n'est pas encore intégré.
+  validation par un prof reste nécessaire avant le manifeste. La pièce est la seule référence : on
+  reproduit l'orthographe imprimée, sans vérifier l'existence des noms. Aide prévue : afficher à côté
+  du nom et des prénoms l'extrait agrandi de la ligne lue sur la pièce.
 - **Le texte imprimé est lu tel quel, par exemple « Zoé, Anaïs ».** La mise en forme attendue par
   chaque formulaire (avec ou sans virgule, majuscules) sera réglée dans les modèles de formulaires.
