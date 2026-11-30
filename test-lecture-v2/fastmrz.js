@@ -816,6 +816,7 @@
     FRCNI: 'CNI française ancien modèle (2 lignes × 36)', TD2: 'Document TD2 (2 lignes × 36)', MRVA: 'Visa A', MRVB: 'Visa B'
   };
 
+  const remplissageFinal = z => z.length - z.replace(/<+$/, '').length;
   function champs(type, l) {
     const c = { type: l[0].slice(0, 2).replace(/<+/g, ''), emetteur: l[0].slice(2, 5).replace(/<+/g, '') };
     if (type === 'FRCNI') {
@@ -823,9 +824,10 @@
         nom: nettoie(l[0].slice(5, 30)), prenoms: nettoie(l[1].slice(13, 27)), numero: l[1].slice(0, 12),
         nationalite: 'FRA', naissance: formaterDate(l[1].slice(27, 33), 'birth'), sexe: l[1][34], expiration: null
       });
-      // la zone des prénoms (14 caractères) ou du nom (25) remplie jusqu'au bout : texte probablement coupé
-      c.prenomsTronques = l[1][26] !== '<';
-      c.nomTronque = l[0][29] !== '<';
+      // zone des prénoms (14 caractères) ou du nom (25) pleine, ou terminée juste par le séparateur
+      // « << » : la suite a probablement été coupée
+      c.prenomsTronques = remplissageFinal(l[1].slice(13, 27)) <= 2;
+      c.nomTronque = remplissageFinal(l[0].slice(5, 30)) === 0;
       const aa = l[1].slice(0, 2), mm = l[1].slice(2, 4);
       if (/^\d{4}$/.test(aa + mm) && +mm >= 1 && +mm <= 12) c.delivrance = `${+aa >= 80 ? 19 : 20}${aa}-${mm}`;
       return c;
@@ -833,7 +835,7 @@
     if (type === 'TD1') {
       const long = numeroTD1Long(l);
       const [nom, prenoms] = noms(l[2]);
-      c.prenomsTronques = l[2][29] !== '<';
+      c.prenomsTronques = remplissageFinal(l[2]) <= 1;
       return Object.assign(c, {
         nom, prenoms, numero: long ? long[0] : l[0].slice(5, 14).replace(/<+/g, ''),
         naissance: formaterDate(l[1].slice(0, 6), 'birth'), sexe: l[1][7],
@@ -841,7 +843,7 @@
       });
     }
     const [nom, prenoms] = noms(l[0].slice(5));
-    c.prenomsTronques = l[0].at(-1) !== '<';
+    c.prenomsTronques = remplissageFinal(l[0]) <= 1;
     return Object.assign(c, {
       nom, prenoms, numero: l[1].slice(0, 9).replace(/<+/g, ''), nationalite: l[1].slice(10, 13).replace(/<+/g, ''),
       naissance: formaterDate(l[1].slice(13, 19), 'birth'), sexe: l[1][20], expiration: formaterDate(l[1].slice(21, 27), 'expiry')
