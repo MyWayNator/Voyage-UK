@@ -140,7 +140,10 @@ export class Base {
   async definirAcces(cible, mdpProvisoire, role) {
     const jetonCible = await C.jeton(cible, mdpProvisoire);
     const fiche = await C.emballer(this.cle, mdpProvisoire, cible, true);
-    // la clé d'abord : si l'accès échoue ensuite, la clé seule ne sert à rien
+    // la clé d'abord : si l'accès échoue ensuite, la clé seule ne sert à rien.
+    // Le relais ne montre pas aux autres la clé d'un prof : l'ancienne (réinitialisation) est d'abord supprimée.
+    await this.appel('supprimer', { nom: 'cle-' + cible });
+    delete this.versions['cle-' + cible];
     await this.ecrire([{ nom: 'cle-' + cible, contenu: JSON.stringify(fiche) }]);
     await this.appel('accesDefinir', { cible, role, empreinte: await C.empreinte(jetonCible) });
   }
@@ -187,12 +190,27 @@ export class Base {
     return JSON.stringify({ format: 'voyage-uk-sauvegarde', v: 1, le: new Date().toISOString(), fichiers: r.fichiers.map(({ nom, contenu }) => ({ nom, contenu })) });
   }
   async restaurer(texte) {
-    const s = JSON.parse(texte);
-    if (s.format !== 'voyage-uk-sauvegarde') throw new Error('Ce fichier n\'est pas une sauvegarde de l\'appli.');
+    let s;
+    try { s = JSON.parse(texte); } catch { throw new Error('Ce fichier n\'est pas une sauvegarde de l\'appli.'); }
+    if (s.format !== 'voyage-uk-sauvegarde' || !Array.isArray(s.fichiers)) throw new Error('Ce fichier n\'est pas une sauvegarde de l\'appli.');
+    const voyage = s.fichiers.find(f => f.nom === 'voyage');
+    if (!voyage) throw new Error('Sauvegarde incomplète : le fichier du voyage manque.');
     await this.recharger();
-    // une clé déjà présente n'est pas remplacée (elle correspond au mot de passe actuel du prof)
-    const lot = s.fichiers.filter(f => /^[A-Za-z0-9._-]{1,100}$/.test(f.nom) && !(f.nom.startsWith('cle-') && this.versions[f.nom]));
-    await this.ecrire(lot);
+    let lot;
+    if (this.cle) {
+      // relais en service : la sauvegarde doit venir de CE voyage (même clé), sinon elle bloquerait tout le monde
+      try { await C.dechiffrer(this.cle, 'voyage', voyage.contenu); }
+      catch { throw new Error('Cette sauvegarde vient d\'un autre voyage (autre clé de chiffrement) : restauration refusée pour ne pas bloquer les accès.'); }
+      lot = s.fichiers.filter(f => !f.nom.startsWith('cle-'));   // les clés actuelles des profs sont gardées
+    } else {
+      // relais vierge (transfert) : la sauvegarde doit s'ouvrir avec l'identifiant et le mot de passe utilisés
+      const fiche = s.fichiers.find(f => f.nom === 'cle-' + this.id);
+      if (!fiche) throw new Error(`Cette sauvegarde ne contient pas de clé pour « ${this.id} » : connectez-vous avec l'identifiant de l'administrateur qui l'a faite.`);
+      try { const k = await C.deballer(JSON.parse(fiche.contenu), this.mdp, this.id); await C.dechiffrer(k, 'voyage', voyage.contenu); }
+      catch { throw new Error('Cette sauvegarde ne s\'ouvre pas avec ce mot de passe : utilisez celui de la date de la sauvegarde.'); }
+      lot = s.fichiers;
+    }
+    await this.ecrire(lot.map(({ nom, contenu }) => ({ nom, contenu })));
   }
   async purger() { return this.appel('purger', { confirmation: 'PURGER' }); }
 }

@@ -437,7 +437,7 @@ VUES.classes = c => {
       h('p', { class: 'hint' }, 'Ce n\'est pas la liste des voyageurs. Cochez « inscrit » pour les élèves qui partent : leur dossier est créé avec le nom de Pronote, provisoire jusqu\'à la lecture de leur pièce d\'identité, qui fait foi.'),
       recherche, h('div', { class: 'grille' }, h('div', {}, choixClasse), h('div', {}, choixVue)), resume,
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Inscrit'), h('th', {}, 'Nom (Pronote)'), h('th', {}, 'Né(e) le'), h('th', {}, 'Classe'), h('th', {}, 'Dossier'))), corps)),
-    a.eleves.length ? h('section', {}, h('h2', {}, 'Fin de la collecte'),
+    a.eleves.length && estAdmin() ? h('section', {}, h('h2', {}, 'Fin de la collecte'),
       h('p', { class: 'hint' }, 'L\'annuaire contient des élèves qui ne partent pas : effacez-le dès que la liste des inscrits est stable. Les dossiers des voyageurs (et des désistés) sont conservés ; seule la recherche de classe disparaît.'),
       h('div', { class: 'boutons serres' }, h('button', { class: 'danger', onclick: async () => {
         if (!confirm('Effacer l\'annuaire des classes ? Les dossiers ne sont pas touchés.')) return;
@@ -1076,12 +1076,12 @@ VUES.reglages = c => {
     h('p', { class: 'hint' }, 'Le fichier contient les données telles qu\'elles sont stockées : chiffrées, illisibles sans un mot de passe de prof valide au moment de la sauvegarde. À garder sur une clé USB ou un disque personnel.'),
     fichier,
     h('div', { class: 'boutons serres' },
-      h('button', { class: 'secondaire', onclick: async () => {
+      estAdmin() ? h('button', { class: 'secondaire', onclick: async () => {
         const t = await agir('Préparation de la sauvegarde…', () => base.exporter());
         if (!t) return;
         const a = h('a', { href: URL.createObjectURL(new Blob([t], { type: 'application/json' })), download: `voyage-uk-sauvegarde-${new Date().toISOString().slice(0, 10)}.json` });
         document.body.append(a); a.click(); a.remove();
-      } }, 'Télécharger une sauvegarde'),
+      } }, 'Télécharger une sauvegarde') : h('p', { class: 'hint' }, 'Sauvegarde et restauration sont réservées aux administrateurs.'),
       estAdmin() ? h('button', { class: 'secondaire', onclick: () => fichier.click() }, 'Restaurer une sauvegarde…') : null)));
 
   // fin du voyage

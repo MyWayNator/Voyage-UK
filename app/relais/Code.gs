@@ -75,7 +75,8 @@ function doPost(e) {
     if (!qui) { Utilities.sleep(700); return json({ ok: false, erreur: 'refuse' }); }
     return json(traiter(req, qui));
   } catch (err) {
-    return json({ ok: false, erreur: 'serveur', detail: String(err) });
+    console.error(err);   // détail visible seulement dans les journaux d'exécution du script
+    return json({ ok: false, erreur: 'serveur' });
   } finally {
     verrou.releaseLock();
   }
@@ -103,6 +104,22 @@ function identifier(id, jeton) {
   return null;
 }
 
+// ---------- Droits sur les fichiers ----------
+// voyage : réglages communs (lus et modifiés par tous, supprimés par un admin)
+// annuaire : liste des classes (modifiée par tous, effacée par un admin)
+// p-<uuid> : dossiers des voyageurs (tous)
+// cle-<id> : clé emballée d'un prof (lue et modifiée par lui seul, ou par un admin ; supprimée par un admin)
+const NOM_AUTORISE = /^(voyage|annuaire|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+const proprietaireCle = nom => nom.indexOf('cle-') === 0 ? nom.slice(4) : null;
+function peutEcrire(nom, qui) {
+  const p = proprietaireCle(nom);
+  return p === null || p === qui.id || qui.role === 'admin';
+}
+function peutSupprimer(nom, qui) {
+  if (nom.indexOf('p-') === 0) return true;
+  return qui.role === 'admin';
+}
+
 // ---------- Actions ----------
 function traiter(req, qui) {
   const admin = qui.role === 'admin';
@@ -115,6 +132,8 @@ function traiter(req, qui) {
       const it = dossier().getFiles();
       while (it.hasNext()) {
         const f = it.next();
+        const p = proprietaireCle(f.getName());
+        if (p !== null && p !== qui.id) continue;   // seule sa propre clé est renvoyée
         const contenu = f.getBlob().getDataAsString('UTF-8');
         fichiers.push({ nom: f.getName(), contenu: contenu, version: empreinteTexte(contenu, 'MD5') });
       }
@@ -128,6 +147,7 @@ function traiter(req, qui) {
       const existants = {};
       for (const e of lot) {
         if (!nomValide(e.nom) || typeof e.contenu !== 'string' || e.contenu.length > TAILLE_MAX) return { ok: false, erreur: 'requete_invalide', nom: e.nom };
+        if (!peutEcrire(e.nom, qui)) return { ok: false, erreur: 'reserve_admin', nom: e.nom };
         const f = fichier(e.nom);
         const actuelle = f ? empreinteTexte(f.getBlob().getDataAsString('UTF-8'), 'MD5') : null;
         if ((e.version || null) !== actuelle) return { ok: false, erreur: 'conflit', nom: e.nom, version: actuelle };
@@ -144,6 +164,7 @@ function traiter(req, qui) {
 
     case 'supprimer': {
       if (!nomValide(req.nom)) return { ok: false, erreur: 'nom_invalide' };
+      if (!peutSupprimer(req.nom, qui)) return { ok: false, erreur: 'reserve_admin' };
       const f = fichier(req.nom);
       if (f) f.setTrashed(true);
       return { ok: true };
@@ -207,7 +228,7 @@ function empreinteTexte(texte, algo) {
   return octets.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
 }
 function nomValide(nom) {
-  return typeof nom === 'string' && /^[A-Za-z0-9._-]{1,100}$/.test(nom);
+  return typeof nom === 'string' && NOM_AUTORISE.test(nom);
 }
 function dossier() {
   const id = PropertiesService.getScriptProperties().getProperty('DOSSIER_ID');

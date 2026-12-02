@@ -48,7 +48,7 @@ L'accès « Tout le monde » est nécessaire pour que l'appli puisse joindre le 
 ### 3. Première connexion
 1. Dans l'appli : coller l'adresse du relais, saisir l'identifiant et le mot de passe.
 2. L'écran « Créer le voyage » s'ouvre : nom, établissement, dates. La clé de chiffrement du voyage est créée sur l'appareil.
-3. Réglages → « Ajouter un compte » pour l'administratrice 2 (`mdurand`, rôle Administrateur) puis pour les collègues. L'appli affiche un lien, l'identifiant et un mot de passe provisoire à transmettre de vive voix ou par un canal sûr.
+3. Réglages → « Ajouter un compte » pour le second administrateur (rôle Administrateur) puis pour les collègues. L'appli affiche un lien, l'identifiant et un mot de passe provisoire à transmettre de vive voix ou par un canal sûr.
 
 ### Mise à jour du script du relais
 Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `PREMIER_ADMIN`, puis « Déployer » → « Gérer les déploiements » → modifier → « Nouvelle version ». L'adresse ne change pas.
@@ -66,6 +66,10 @@ Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `
 - Un mot de passe oublié ne se récupère pas : un administrateur en donne un nouveau, provisoire.
 - Déconnexion automatique après 30 minutes d'inactivité.
 - Retirer un collègue supprime son accès au relais et sa clé. Il ne peut plus rien lire ni écrire.
+- Le relais fait respecter les droits : seul un administrateur peut supprimer le fichier du voyage, l'annuaire ou une clé ; chacun ne lit et ne modifie que sa propre clé ; seuls les noms de fichiers de l'appli sont acceptés.
+- Sauvegarde et restauration réservées aux administrateurs. Une sauvegarde qui vient d'un autre voyage (autre clé) est refusée : elle bloquerait tout le monde. La restauration remplace les dossiers présents dans la sauvegarde et n'efface pas ceux créés depuis.
+- Règle de sécurité du navigateur (CSP) : la page ne peut contacter que le site lui-même et Google.
+- Limite connue : la clé du voyage n'est pas changée quand un prof est retiré (il ne peut plus rien lire, le relais le refuse).
 
 ## Tests
 Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simulé, et l'appli dans Chromium (ordinateur et format téléphone). Le parcours testé :
