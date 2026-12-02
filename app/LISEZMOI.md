@@ -5,7 +5,10 @@ Adresse : https://mywaynator.github.io/Voyage-UK/app/
 Ce que fait cette version :
 - comptes des profs (administrateurs et profs), avec un mot de passe provisoire à changer à la première connexion ;
 - données chiffrées sur l'appareil avant tout envoi : le relais Google ne stocke que des fichiers illisibles ;
-- import de la liste Pronote (Nom, Prénom, Né(e) le, Sexe, Classe), sans doublon ;
+- **annuaire des classes** importé de Pronote (un fichier pour toutes les classes ou une classe à la fois, sans doublon ; seuls Nom, Prénom, Né(e) le et Classe sont gardés). Ce n'est pas la liste des voyageurs : il sert à retrouver la classe et à inscrire ;
+- **case « inscrit »** dans l'annuaire : cocher crée le dossier (nom de Pronote provisoire) ; décocher un élève qui a des pièces demande confirmation de son désistement ; le dossier est conservé et l'élève peut être réintégré ;
+- **la pièce d'identité fait foi** : une fois validée, son nom remplace celui de Pronote ;
+- **nouvel élève par sa pièce** : le dossier est créé d'après la pièce, la classe retrouvée dans l'annuaire (même date de naissance, nom proche), puis le prof confirme ;
 - dossier de chaque élève et de chaque adulte : pièce d'identité, AST, pièce du parent signataire, livret de famille, ETA des adultes, documents à refaire, notes, historique ;
 - dépôt par élève (photo ou import) et dépôt en lot (PDF de photocopies), avec lecture de la MRZ et du texte imprimé ;
 - contrôles : validité jusqu'au retour, pièce du parent (française périmée de moins de 5 ans : orange), concordance des noms, livret exigé si le parent ne porte pas exactement le nom de l'enfant ;

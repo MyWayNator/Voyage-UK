@@ -46,8 +46,6 @@ export function bilan(p, v) {
     const notes = [val.texte];
     let etat = pire([val.etat, etatChamps(id) === 'rouge' ? 'rouge' : 'vert']);
     if (etatChamps(id) === 'orange') etat = pire([etat, 'orange']);
-    if (p.nom && cle(p.nom) !== cle(id.nom)) { etat = pire([etat, 'orange']); notes.push(`nom différent de la liste (${p.nom})`); }
-    if (p.naissance && id.naissance && p.naissance !== id.naissance) { etat = pire([etat, 'orange']); notes.push(`date de naissance différente de la liste (${fr(p.naissance)})`); }
     add('identite', `${TYPES_PIECE[id.format] || 'Pièce'}`, etat, notes.join(' ; '));
   }
   if (p.statut === 'eleve') {

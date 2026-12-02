@@ -2,6 +2,7 @@
 //   voyage      → réglages du voyage et liste des comptes profs (chiffré avec la clé du voyage)
 //   cle-<id>    → clé du voyage emballée avec le mot de passe d'un prof
 //   p-<uuid>    → dossier d'un voyageur (chiffré avec la clé du voyage)
+//   annuaire    → élèves des classes concernées (Pronote), avec la case « inscrit » ; pas des voyageurs
 import * as C from './coffre.js';
 
 export const VOYAGE_DEFAUT = {
@@ -16,6 +17,7 @@ export class Base {
     this.url = url;
     this.versions = {};       // nom de fichier → version (empreinte MD5 côté relais)
     this.personnes = new Map();
+    this.annuaire = { eleves: [] };
     this.voyage = null;
     this.cle = null;
   }
@@ -52,12 +54,14 @@ export class Base {
 
   async charger(fichiers) {
     this.personnes = new Map();
+    this.annuaire = { eleves: [] };
     this.versions = {};
     this.illisibles = [];
     for (const f of fichiers) {
       this.versions[f.nom] = f.version;
       try {
         if (f.nom === 'voyage') this.voyage = { ...VOYAGE_DEFAUT, ...await C.dechiffrer(this.cle, f.nom, f.contenu) };
+        else if (f.nom === 'annuaire') this.annuaire = await C.dechiffrer(this.cle, f.nom, f.contenu);
         else if (f.nom.startsWith('p-')) { const p = await C.dechiffrer(this.cle, f.nom, f.contenu); this.personnes.set(p.id, p); }
       } catch (e) { this.illisibles.push(f.nom); }
     }
@@ -109,14 +113,22 @@ export class Base {
     if (p.historique.length > 200) p.historique.splice(0, p.historique.length - 200);
     p.maj = { le: new Date().toISOString(), par: this.id };
   }
-  async enregistrer(personnes, quoi) {
+  /** Enregistre des dossiers, et l'annuaire s'il est fourni, en une seule écriture (tout ou rien). */
+  async enregistrer(personnes, quoi, annuaire = null) {
     const lot = [];
     for (const p of personnes) {
       if (quoi) this.trace(p, quoi);
       lot.push({ nom: 'p-' + p.id, contenu: await C.chiffrer(this.cle, 'p-' + p.id, p) });
     }
+    if (annuaire) lot.push({ nom: 'annuaire', contenu: await C.chiffrer(this.cle, 'annuaire', annuaire) });
     await this.ecrire(lot);
     for (const p of personnes) this.personnes.set(p.id, p);
+    if (annuaire) this.annuaire = annuaire;
+  }
+  async effacerAnnuaire() {
+    await this.appel('supprimer', { nom: 'annuaire' });
+    delete this.versions.annuaire;
+    this.annuaire = { eleves: [] };
   }
   async supprimer(p) {
     await this.appel('supprimer', { nom: 'p-' + p.id });

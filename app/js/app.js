@@ -61,7 +61,7 @@ async function agir(texte, f) {
 const VUES = {};
 function afficher(nom, params = {}) {
   vueCourante = { nom, params };
-  document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('actif', b.dataset.vue === nom || (nom === 'fiche' && b.dataset.vue === 'voyageurs') || (nom === 'import' && b.dataset.vue === 'voyageurs')));
+  document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('actif', b.dataset.vue === nom || (nom === 'fiche' && b.dataset.vue === 'voyageurs') || ((nom === 'saisie' || nom === 'ast') && b.dataset.vue === 'voyageurs')));
   const c = $('#contenu');
   c.replaceChildren();
   VUES[nom](c, params);
@@ -83,7 +83,19 @@ const lienInvitation = () => `${location.origin}${location.pathname}#relais=${en
 
 const nomComplet = p => `${p.nom || '?'} ${p.prenom || ''}`.trim();
 const tri = (a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr') || (a.prenom || '').localeCompare(b.prenom || '', 'fr');
-const voyageurs = () => [...base.personnes.values()].sort(tri);
+// voyageurs = dossiers actifs ; un élève désisté garde son dossier, mis de côté
+const dossiers = () => [...base.personnes.values()].sort(tri);
+const voyageurs = () => dossiers().filter(p => !p.desiste);
+const aDesPieces = p => !!(p.identite || p.ast || p.parent || p.livret);
+const piecesDe = p => [p.identite && 'pièce d\'identité', p.ast && 'AST', p.parent && 'pièce du parent', p.livret && 'livret de famille'].filter(Boolean);
+const entreeAnnuaire = id => base.annuaire.eleves.find(e => e.id === id);
+/** Le nom de la pièce d'identité validée devient le nom du dossier (il fait foi). */
+function adopterIdentite(p) {
+  const id = p.identite;
+  if (!id) return;
+  p.nom = id.nom; p.prenom = premierPrenom(id.prenoms); p.naissance = id.naissance || p.naissance; p.sexe = id.sexe || p.sexe;
+  delete p.provisoire;
+}
 const estAdmin = () => base && base.role === 'admin';
 
 // =====================================================================
@@ -203,6 +215,7 @@ VUES.tableau = c => {
   const compte = (liste, e) => liste.filter(p => bilans.get(p.id).etat === e).length;
   const manque = {};
   for (const p of tous) for (const i of bilans.get(p.id).items) if (i.etat === 'rouge') manque[i.libelle] = (manque[i.libelle] || 0) + 1;
+  const rienRecu = eleves.filter(p => !aDesPieces(p)).length, desistes = dossiers().filter(p => p.desiste).length;
   const jours = Math.ceil((new Date(v.depart) - new Date()) / 864e5);
   ap(c, h('h1', {}, `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`),
     h('p', { class: 'muted' }, `Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}`),
@@ -211,16 +224,19 @@ VUES.tableau = c => {
       h('div', { class: 'chiffre' }, h('b', {}, adultes.length), 'adultes'),
       h('div', { class: 'chiffre' }, h('b', {}, compte(tous, 'vert')), pt('vert'), ' dossiers complets'),
       h('div', { class: 'chiffre' }, h('b', {}, compte(tous, 'orange')), pt('orange'), ' complets, à surveiller'),
-      h('div', { class: 'chiffre' }, h('b', {}, compte(tous, 'rouge')), pt('rouge'), ' incomplets'))),
+      h('div', { class: 'chiffre' }, h('b', {}, compte(tous, 'rouge')), pt('rouge'), ' incomplets'),
+      h('div', { class: 'chiffre' }, h('b', {}, rienRecu), 'inscrits sans aucun document'),
+      desistes ? h('div', { class: 'chiffre' }, h('b', {}, desistes), 'désistés (dossiers conservés)') : null)),
     h('section', {}, h('h2', {}, 'Ce qui manque'),
       Object.keys(manque).length ? h('ul', { class: 'liste-bilan' }, Object.entries(manque).map(([k, n]) => h('li', {}, pt('rouge'), h('span', {}, `${k} : ${n}`))))
         : h('p', { class: 'muted' }, tous.length ? 'Rien : tous les dossiers sont complets.' : 'Aucun voyageur pour le moment.'),
       h('div', { class: 'boutons' }, h('button', { onclick: () => afficher('voyageurs', { filtre: 'rouge' }) }, 'Voir les dossiers incomplets'))),
     h('section', {}, h('h2', {}, 'Commencer'),
       h('div', { class: 'boutons' },
-        h('button', { onclick: () => afficher('voyageurs') }, 'Dépôt par élève'),
+        h('button', { onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce'),
+        h('button', { class: 'secondaire', onclick: () => afficher('voyageurs') }, 'Élève déjà inscrit : ouvrir son dossier'),
         h('button', { class: 'secondaire', onclick: () => afficher('lot') }, 'Dépôt en lot (PDF de photocopies)'),
-        h('button', { class: 'secondaire', onclick: () => afficher('import') }, 'Importer la liste Pronote'),
+        h('button', { class: 'secondaire', onclick: () => afficher('classes') }, 'Classes : importer, inscrire'),
         h('button', { class: 'secondaire', onclick: () => nouvelAdulte() }, 'Ajouter un adulte (prof)'))));
 };
 
@@ -231,9 +247,9 @@ let derniereRecherche = '';
 VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
   const v = base.voyage;
   const recherche = h('input', { type: 'search', placeholder: 'Taper quelques lettres du nom ou du prénom…', value: derniereRecherche, autocomplete: 'off' });
-  const classes = [...new Set(voyageurs().map(p => p.classe).filter(Boolean))].sort();
+  const classes = [...new Set(dossiers().map(p => p.classe).filter(Boolean))].sort();
   const choixClasse = h('select', {}, h('option', { value: '' }, 'Toutes les classes'), classes.map(k => h('option', { value: k }, k)), h('option', { value: '__adultes' }, 'Adultes'));
-  const choixEtat = h('select', {}, [['tous', 'Tous les dossiers'], ['rouge', 'Incomplets'], ['orange', 'À surveiller'], ['vert', 'Complets']].map(([k, t]) => h('option', { value: k, selected: k === filtre }, t)));
+  const choixEtat = h('select', {}, [['tous', 'Tous les voyageurs'], ['rouge', 'Incomplets'], ['orange', 'À surveiller'], ['vert', 'Complets'], ['desiste', 'Désistés']].map(([k, t]) => h('option', { value: k, selected: k === filtre }, t)));
   const corps = h('tbody');
   const COLS = [['identite', 'Pièce'], ['ast', 'AST'], ['parent', 'Parent'], ['livret', 'Livret']];
   const remplir = () => {
@@ -241,11 +257,11 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
     const q = cle(recherche.value);
     corps.replaceChildren();
     let n = 0;
-    for (const p of voyageurs()) {
+    for (const p of (choixEtat.value === 'desiste' ? dossiers().filter(p => p.desiste) : voyageurs())) {
       if (q && !cle(p.nom + p.prenom).includes(q) && !cle(p.prenom + p.nom).includes(q) && !(p.identite && cle(p.identite.nom + p.identite.prenoms).includes(q))) continue;
       if (choixClasse.value === '__adultes' ? p.statut !== 'adulte' : (choixClasse.value && p.classe !== choixClasse.value)) continue;
       const b = bilan(p, v);
-      if (choixEtat.value !== 'tous' && b.etat !== choixEtat.value) continue;
+      if (!['tous', 'desiste'].includes(choixEtat.value) && b.etat !== choixEtat.value) continue;
       n++;
       const parCle = Object.fromEntries(b.items.map(i => [i.cle, i.etat]));
       corps.append(h('tr', { class: 'lien', onclick: () => afficher('fiche', { id: p.id }) },
@@ -254,7 +270,7 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
         h('td', {}, p.statut === 'adulte' ? 'adulte' : p.classe || ''),
         h('td', { class: 'points' }, COLS.map(([k, t]) => h('span', { title: t }, pt(parCle[k] || (k === 'livret' ? null : (p.statut === 'adulte' ? null : 'rouge'))))))));
     }
-    if (!n) corps.append(h('tr', {}, h('td', { colspan: 4, class: 'muted' }, base.personnes.size ? 'Aucun voyageur ne correspond.' : 'Aucun voyageur : importez la liste Pronote.')));
+    if (!n) corps.append(h('tr', {}, h('td', { colspan: 4, class: 'muted' }, base.personnes.size ? 'Aucun voyageur ne correspond.' : 'Aucun voyageur : inscrivez des élèves (Classes) ou photographiez la pièce d\'un nouvel élève.')));
   };
   [recherche, choixClasse, choixEtat].forEach(e => e.addEventListener('input', remplir));
   recherche.addEventListener('keydown', e => { if (e.key === 'Enter') { const premier = corps.querySelector('tr.lien'); if (premier) premier.click(); } });
@@ -263,9 +279,10 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
       h('p', { class: 'hint' }, 'Points : global · pièce d\'identité · AST · pièce du parent · livret (si exigé). Entrée ouvre le premier dossier.'),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Nom'), h('th', {}, 'Classe'), h('th', {}, 'Pièces'))), corps),
       h('div', { class: 'boutons' },
-        h('button', { class: 'secondaire', onclick: () => afficher('import') }, 'Importer la liste Pronote'),
+        h('button', { onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce'),
+        h('button', { class: 'secondaire', onclick: () => afficher('classes') }, 'Classes : inscrire des élèves'),
         h('button', { class: 'secondaire', onclick: () => nouvelAdulte() }, 'Ajouter un adulte'),
-        h('button', { class: 'secondaire', onclick: () => nouvelEleve() }, 'Ajouter un élève à la main'))));
+        h('button', { class: 'secondaire', onclick: () => nouvelEleve() }, 'Élève hors des classes : à la main'))));
   remplir();
   recherche.focus();
 };
@@ -279,42 +296,137 @@ async function nouvelEleve() {
 }
 
 // =====================================================================
-// Import Pronote
+// Classes : annuaire issu de Pronote, avec la case « inscrit au voyage »
+// L'annuaire n'est pas la liste des voyageurs : il sert à retrouver la classe d'un élève
+// et à inscrire. Cocher crée le dossier ; décocher un élève qui a des pièces le désiste (rien n'est effacé).
 // =====================================================================
-VUES.import = c => {
+const aDuContenu = p => aDesPieces(p) || !!(p.notes || (p.aRefaire || []).length);
+
+/** Inscrit ou désinscrit un élève de l'annuaire. Renvoie true si quelque chose a changé. */
+async function basculerInscription(idEntree, coche) {
+  const a = structuredClone(base.annuaire);
+  const e = a.eleves.find(x => x.id === idEntree);
+  const existant = e.dossier ? base.personnes.get(e.dossier) : null;
+  if (coche) {
+    let p, quoi;
+    if (existant) { p = structuredClone(existant); delete p.desiste; quoi = 'réintégré au voyage'; }
+    else {
+      p = { id: base.nouvelId(), statut: 'eleve', nom: e.nom, prenom: e.prenom, naissance: e.naissance, sexe: '', classe: e.classe, annuaireId: e.id, provisoire: true };
+      quoi = 'inscrit depuis la liste de classe';
+    }
+    e.inscrit = true; e.dossier = p.id;
+    return agir('Inscription…', async () => { await base.enregistrer([p], quoi, a); return true; });
+  }
+  if (existant && aDuContenu(existant)) {
+    const pieces = piecesDe(existant);
+    if (!confirm(`Des pièces ont été enregistrées pour ${existant.nom} ${existant.prenom}${pieces.length ? ' : ' + pieces.join(', ') : ' (notes ou suivi)'}.\n\nCet élève se désiste-t-il du voyage ?\n\nSon dossier est conservé et pourra être réintégré en recochant la case.`)) return false;
+    const p = structuredClone(existant);
+    p.desiste = { le: new Date().toISOString(), par: base.id };
+    e.inscrit = false;
+    return agir('Désistement…', async () => { await base.enregistrer([p], 'désistement', a); return true; });
+  }
+  // aucun document : le dossier vide est simplement retiré
+  e.inscrit = false; e.dossier = null;
+  return agir('Désinscription…', async () => { await base.enregistrer([], null, a); if (existant) await base.supprimer(existant); return true; });
+}
+/** Désistement ou réintégration depuis la fiche (avec ou sans entrée dans l'annuaire). */
+async function changerParticipation(p, participe) {
+  const e = p.annuaireId && entreeAnnuaire(p.annuaireId);
+  if (e && e.dossier === p.id) return basculerInscription(e.id, participe);
+  const q = structuredClone(p);
+  if (participe) delete q.desiste;
+  else {
+    if (!confirm(`${p.nom} ${p.prenom} se désiste-t-il du voyage ?\n\nSon dossier est conservé et pourra être réintégré.`)) return false;
+    q.desiste = { le: new Date().toISOString(), par: base.id };
+  }
+  return agir('Enregistrement…', async () => { await base.enregistrer([q], participe ? 'réintégré au voyage' : 'désistement'); return true; });
+}
+
+let filtreClasses = { classe: '', vue: 'tous', q: '' };
+VUES.classes = c => {
+  const a = base.annuaire;
+  // ---- import
   const zone = h('textarea', { placeholder: 'Ou collez ici les lignes copiées depuis Pronote (avec la ligne d\'en-tête).' });
   const apercu = h('div');
-  const fichier = h('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', hidden: true, onchange: async e => {
-    zone.value = P.decoder(new Uint8Array(await e.target.files[0].arrayBuffer())); e.target.value = ''; analyser();
+  const fichier = h('input', { type: 'file', accept: '.csv,.txt,text/csv,text/plain', hidden: true, onchange: async ev => {
+    zone.value = P.decoder(new Uint8Array(await ev.target.files[0].arrayBuffer())); ev.target.value = ''; analyser();
   } });
   const analyser = () => {
     const { eleves, erreurs } = P.lire(zone.value);
-    const existants = new Map(voyageurs().filter(p => p.statut === 'eleve').map(p => [P.cleEleve(p), p]));
-    const nouveaux = eleves.filter(e => !existants.has(P.cleEleve(e)));
-    const presents = eleves.filter(e => existants.has(P.cleEleve(e)));
-    const changeClasse = presents.filter(e => e.classe && existants.get(P.cleEleve(e)).classe !== e.classe);
-    const vus = new Set(eleves.map(P.cleEleve));
-    const absents = [...existants.entries()].filter(([k]) => !vus.has(k)).map(([, p]) => p);
-    apercu.replaceChildren(h('section', {},
-      h('h2', {}, `${eleves.length} élève(s) lu(s)`),
+    const index = new Map(a.eleves.map(e => [P.cleEleve(e), e]));
+    const nouveaux = eleves.filter(e => !index.has(P.cleEleve(e)));
+    const changeClasse = eleves.filter(e => index.has(P.cleEleve(e)) && e.classe && index.get(P.cleEleve(e)).classe !== e.classe);
+    const parClasse = {};
+    for (const e of nouveaux) parClasse[e.classe || '?'] = (parClasse[e.classe || '?'] || 0) + 1;
+    apercu.replaceChildren(h('div', {},
+      h('h3', {}, `${eleves.length} élève(s) lu(s)`),
       erreurs.map(t => h('div', { class: 'bandeau orange' }, t)),
-      h('p', {}, `${nouveaux.length} à ajouter · ${presents.length} déjà présent(s)${changeClasse.length ? ` (dont ${changeClasse.length} changement(s) de classe)` : ''}`),
-      absents.length ? h('div', { class: 'bandeau orange' }, `${absents.length} élève(s) de l'appli absent(s) de ce fichier : ${absents.map(nomComplet).join(', ')}. Ils ne sont pas supprimés.`) : null,
-      nouveaux.length ? h('table', {}, nouveaux.slice(0, 200).map(e => h('tr', {}, h('td', {}, h('b', {}, e.nom), ' ', e.prenom), h('td', {}, fr(e.naissance)), h('td', {}, e.sexe), h('td', {}, e.classe)))) : null,
-      h('div', { class: 'boutons' }, h('button', { disabled: !nouveaux.length && !changeClasse.length, onclick: async () => {
-        const lot = nouveaux.map(e => ({ id: base.nouvelId(), statut: 'eleve', ...e, source: 'Pronote' }));
-        for (const e of changeClasse) { const p = structuredClone(existants.get(P.cleEleve(e))); p.classe = e.classe; lot.push(p); }
-        const ok = await agir(`Enregistrement de ${lot.length} dossier(s)…`, async () => { await base.enregistrer(lot, 'import Pronote'); return true; });
-        if (ok) { message(`${nouveaux.length} élève(s) ajouté(s).`); afficher('voyageurs'); }
-      } }, `Importer ${nouveaux.length} élève(s)`))));
+      h('p', {}, `${nouveaux.length} à ajouter${Object.keys(parClasse).length ? ' (' + Object.entries(parClasse).map(([k, n]) => `${k} : ${n}`).join(', ') + ')' : ''} · ${eleves.length - nouveaux.length} déjà dans l'annuaire${changeClasse.length ? ` · ${changeClasse.length} changement(s) de classe` : ''}`),
+      h('div', { class: 'boutons serres' }, h('button', { disabled: !nouveaux.length && !changeClasse.length, onclick: async () => {
+        const b = structuredClone(a), idx = new Map(b.eleves.map(e => [P.cleEleve(e), e]));
+        const dossiersMaj = [];
+        for (const e of eleves) {
+          const ex = idx.get(P.cleEleve(e));
+          if (!ex) { const n = { id: base.nouvelId(), nom: e.nom, prenom: e.prenom, naissance: e.naissance, classe: e.classe, inscrit: false, dossier: null }; b.eleves.push(n); idx.set(P.cleEleve(e), n); }
+          else if (e.classe && ex.classe !== e.classe) {
+            ex.classe = e.classe;
+            const d = ex.dossier && base.personnes.get(ex.dossier);
+            if (d) { const q = structuredClone(d); q.classe = e.classe; dossiersMaj.push(q); }
+          }
+        }
+        const ok = await agir('Enregistrement de l\'annuaire…', async () => { await base.enregistrer(dossiersMaj, 'classe mise à jour (Pronote)', b); return true; });
+        if (ok) { message(`${nouveaux.length} élève(s) ajouté(s) à l'annuaire. Cochez maintenant les inscrits.`); afficher('classes'); }
+      } }, `Ajouter à l'annuaire`))));
   };
   zone.addEventListener('input', analyser);
-  ap(c, h('h1', {}, 'Importer la liste Pronote'),
-    h('section', {}, h('p', {}, 'Colonnes attendues (dans n\'importe quel ordre) : Nom, Prénom, Né(e) le, Sexe, Classe. Fichier CSV ou texte, séparateur point-virgule, virgule ou tabulation.'),
-      fichier, h('div', { class: 'boutons' }, h('button', { onclick: () => fichier.click() }, 'Choisir le fichier exporté…')),
-      h('label', {}, 'Copier-coller'), zone,
-      h('p', { class: 'hint' }, 'Un élève déjà présent (même nom, prénom et date de naissance) n\'est pas dupliqué ; sa classe est mise à jour. Supprimez le fichier exporté après l\'import.')),
-    apercu);
+
+  // ---- annuaire
+  const classes = [...new Set(a.eleves.map(e => e.classe).filter(Boolean))].sort();
+  const recherche = h('input', { type: 'search', placeholder: 'Rechercher un élève…', value: filtreClasses.q, autocomplete: 'off' });
+  const choixClasse = h('select', {}, h('option', { value: '' }, 'Toutes les classes'), classes.map(k => h('option', { value: k, selected: k === filtreClasses.classe }, k)));
+  const choixVue = h('select', {}, [['tous', 'Tous les élèves'], ['inscrits', 'Inscrits'], ['non', 'Non inscrits']].map(([k, t]) => h('option', { value: k, selected: k === filtreClasses.vue }, t)));
+  const corps = h('tbody'), resume = h('p', { class: 'hint' });
+  const remplir = () => {
+    filtreClasses = { classe: choixClasse.value, vue: choixVue.value, q: recherche.value };
+    const q = cle(recherche.value);
+    corps.replaceChildren();
+    const liste = [...a.eleves].sort(tri).filter(e => (!choixClasse.value || e.classe === choixClasse.value)
+      && (choixVue.value === 'tous' || (choixVue.value === 'inscrits') === !!e.inscrit)
+      && (!q || cle(e.nom + e.prenom).includes(q) || cle(e.prenom + e.nom).includes(q)));
+    for (const e of liste) {
+      const d = e.dossier && base.personnes.get(e.dossier);
+      const caseI = h('input', { type: 'checkbox', checked: e.inscrit, 'aria-label': `Inscrit : ${e.nom} ${e.prenom}`, onchange: async () => {
+        const ok = await basculerInscription(e.id, caseI.checked);
+        if (!ok) caseI.checked = !caseI.checked; else afficher('classes');
+      } });
+      const etat = !d ? h('span', { class: 'muted' }, '—')
+        : d.desiste ? h('span', { class: 'muted' }, 'désisté (dossier conservé)')
+          : h('a', { href: '#', onclick: ev => { ev.preventDefault(); afficher('fiche', { id: d.id }); } }, pt(bilan(d, base.voyage).etat), ' ', aDesPieces(d) ? piecesDe(d).join(', ') : 'aucun document');
+      corps.append(h('tr', {}, h('td', {}, caseI), h('td', {}, h('b', {}, e.nom), ' ', e.prenom), h('td', {}, fr(e.naissance)), h('td', {}, e.classe), h('td', {}, etat)));
+    }
+    if (!liste.length) corps.append(h('tr', {}, h('td', { colspan: 5, class: 'muted' }, a.eleves.length ? 'Aucun élève ne correspond.' : 'Annuaire vide : importez les classes ci-dessus.')));
+    const parClasse = classes.map(k => { const l = a.eleves.filter(e => e.classe === k); return `${k} : ${l.filter(e => e.inscrit).length} inscrit(s) sur ${l.length}`; });
+    resume.textContent = parClasse.join(' · ');
+  };
+  [recherche, choixClasse, choixVue].forEach(x => x.addEventListener('input', remplir));
+
+  ap(c, h('h1', {}, 'Classes'),
+    h('section', {}, h('details', { open: !a.eleves.length }, h('summary', {}, h('b', {}, 'Importer depuis Pronote')),
+      h('p', {}, 'Un seul fichier pour toutes les classes, ou une classe à la fois : les imports s\'ajoutent sans doublon et ne suppriment rien. Colonnes lues : Nom, Prénom, Né(e) le, Classe (les autres sont ignorées).'),
+      fichier, h('div', { class: 'boutons serres' }, h('button', { onclick: () => fichier.click() }, 'Choisir le fichier exporté…')),
+      h('label', {}, 'Copier-coller'), zone, apercu,
+      h('p', { class: 'hint' }, 'Supprimez le fichier exporté de l\'ordinateur après l\'import.'))),
+    h('section', {}, h('h2', {}, 'Annuaire des classes'),
+      h('p', { class: 'hint' }, 'Ce n\'est pas la liste des voyageurs. Cochez « inscrit » pour les élèves qui partent : leur dossier est créé avec le nom de Pronote, provisoire jusqu\'à la lecture de leur pièce d\'identité, qui fait foi.'),
+      recherche, h('div', { class: 'grille' }, h('div', {}, choixClasse), h('div', {}, choixVue)), resume,
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Inscrit'), h('th', {}, 'Nom (Pronote)'), h('th', {}, 'Né(e) le'), h('th', {}, 'Classe'), h('th', {}, 'Dossier'))), corps)),
+    a.eleves.length ? h('section', {}, h('h2', {}, 'Fin de la collecte'),
+      h('p', { class: 'hint' }, 'L\'annuaire contient des élèves qui ne partent pas : effacez-le dès que la liste des inscrits est stable. Les dossiers des voyageurs (et des désistés) sont conservés ; seule la recherche de classe disparaît.'),
+      h('div', { class: 'boutons serres' }, h('button', { class: 'danger', onclick: async () => {
+        if (!confirm('Effacer l\'annuaire des classes ? Les dossiers ne sont pas touchés.')) return;
+        if (await agir('Effacement…', async () => { await base.effacerAnnuaire(); return true; })) { message('Annuaire effacé.'); afficher('classes'); }
+      } }, 'Effacer l\'annuaire'))) : null);
+  remplir();
 };
 
 // =====================================================================
@@ -400,6 +512,10 @@ VUES.fiche = (c, { id, brouillon }) => {
   ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('voyageurs'); } }, '← Voyageurs')),
     h('h1', {}, pt(b.etat), ' ', neuf ? (p.statut === 'adulte' ? 'Nouvel adulte' : 'Nouvel élève') : `${p.nom} ${p.prenom}`, p.classe ? h('span', { class: 'muted' }, ` — ${p.classe}`) : null));
 
+  if (p.desiste) ap(c, h('div', { class: 'bandeau orange' }, `Désisté le ${fr(p.desiste.le.slice(0, 10))} (${p.desiste.par}). Le dossier est conservé mais n'apparaît plus parmi les voyageurs. `,
+    h('button', { class: 'petit', onclick: async () => { if (await changerParticipation(p, true)) { message('Réintégré au voyage.'); afficher('fiche', { id: p.id }); } } }, 'Réintégrer au voyage')));
+  if (p.provisoire && !p.identite) ap(c, h('div', { class: 'bandeau orange' }, 'Nom et prénom provisoires, repris de la liste de classe : ils seront remplacés par ceux de la pièce d\'identité, qui fait foi.'));
+
   // dépôt (en premier : c'est l'action principale)
   if (!neuf) {
     const resultats = h('div');
@@ -417,12 +533,13 @@ VUES.fiche = (c, { id, brouillon }) => {
 
   // référence (liste Pronote ou saisie)
   {
-    const nom = champTexte('Nom (liste)', { value: p.nom }), prenom = champTexte('Prénom (liste)', { value: p.prenom });
+    const nom = champTexte('Nom', { value: p.nom }), prenom = champTexte('Prénom usuel', { value: p.prenom });
     const naiss = h('input', { type: 'date', value: p.naissance || '' });
     const sexe = h('select', {}, ['', 'F', 'M'].map(s => h('option', { value: s, selected: p.sexe === s }, s || '—')));
     const classe = champTexte('Classe', { value: p.classe || '' });
     const statut = h('select', {}, h('option', { value: 'eleve', selected: p.statut === 'eleve' }, 'Élève'), h('option', { value: 'adulte', selected: p.statut === 'adulte' }, 'Adulte (prof, accompagnateur)'));
-    const details = h('details', { open: neuf }, h('summary', {}, h('b', {}, 'Référence (liste de la classe)')),
+    const details = h('details', { open: neuf }, h('summary', {}, h('b', {}, neuf ? 'Identité et classe' : 'Classe, statut, désistement')),
+      neuf ? null : h('p', { class: 'hint' }, 'Le nom et le prénom suivent la pièce d\'identité dès qu\'elle est validée.'),
       h('div', { class: 'grille' }, nom.bloc, prenom.bloc, h('div', {}, h('label', {}, 'Né(e) le'), naiss), h('div', {}, h('label', {}, 'Sexe'), sexe), classe.bloc, h('div', {}, h('label', {}, 'Statut'), statut)),
       h('div', { class: 'boutons serres' },
         h('button', { onclick: () => {
@@ -430,11 +547,17 @@ VUES.fiche = (c, { id, brouillon }) => {
           Object.assign(p, { nom: nom.entree.value.trim().toUpperCase(), prenom: prenom.entree.value.trim(), naissance: naiss.value, sexe: sexe.value, classe: classe.entree.value.trim(), statut: statut.value });
           sauver(neuf ? 'création' : 'référence modifiée');
         } }, neuf ? 'Créer le dossier' : 'Enregistrer'),
-        neuf ? null : h('button', { class: 'danger', onclick: async () => {
-          if (!confirm(`Supprimer définitivement le dossier de ${p.nom} ${p.prenom} ?`)) return;
-          const ok = await agir('Suppression…', async () => { await base.supprimer(p); return true; });
+        neuf || p.desiste ? null : h('button', { class: 'danger', onclick: async () => {
+          if (await changerParticipation(p, false)) { message('Désistement enregistré : le dossier est conservé.'); afficher('voyageurs'); }
+        } }, 'Se désiste du voyage'),
+        neuf || aDuContenu(p) ? null : h('button', { class: 'danger', onclick: async () => {
+          if (!confirm(`Supprimer le dossier vide de ${p.nom} ${p.prenom} ?`)) return;
+          const e = p.annuaireId && entreeAnnuaire(p.annuaireId);
+          let a = null;
+          if (e) { a = structuredClone(base.annuaire); const x = a.eleves.find(y => y.id === e.id); x.inscrit = false; x.dossier = null; }
+          const ok = await agir('Suppression…', async () => { if (a) await base.enregistrer([], null, a); await base.supprimer(p); return true; });
           if (ok) { message('Dossier supprimé.'); afficher('voyageurs'); }
-        } }, 'Supprimer ce dossier')));
+        } }, 'Supprimer (dossier vide)')));
     ap(c, h('section', {}, details));
     if (neuf) return;
   }
@@ -510,6 +633,7 @@ VUES.saisie = (c, { id, cible, lu, images }) => {
     h('section', {}, f.bloc, h('div', { class: 'boutons' }, h('button', { onclick: async () => {
       let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
       archiver(p, cible); p[cible] = { ...val, ...signature() };
+      if (cible === 'identite') adopterIdentite(p);
       const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], cible === 'parent' ? 'pièce du parent saisie' : 'pièce saisie'); return true; });
       if (ok) { message('Enregistré.'); afficher('fiche', { id }); }
     } }, 'Valider et enregistrer'))));
@@ -581,98 +705,167 @@ function afficherCartes(zone, eleve) {
   if (pieces.length) zone.prepend(h('p', { class: 'hint' }, `${pieces.length} document(s) à valider. Les images restent sur cet appareil et disparaissent une fois traitées.`));
 }
 
-/** Meilleur voyageur pour une pièce lue (même nom et même date de naissance). */
+/** Dossier existant (actif ou désisté) correspondant à une pièce lue : même date de naissance et nom proche. */
 function proposerVoyageur(lu) {
-  const n = cle(lu.champs.nom.valeur), d = lu.champs.naissance.valeur;
-  const candidats = voyageurs().filter(p => cle(p.nom) === n || (p.identite && cle(p.identite.nom) === n));
-  return candidats.find(p => p.naissance === d || (p.identite && p.identite.naissance === d)) || null;
+  const n = lu.champs.nom.valeur, d = lu.champs.naissance.valeur;
+  const c = dossiers().filter(p => (p.identite ? p.identite.naissance : p.naissance) === d && (P.proche(p.nom, n) || (p.identite && P.proche(p.identite.nom, n))));
+  return c.length === 1 ? c[0] : null;
 }
 const estAdulteNe = iso => iso && (new Date(base.voyage.depart) - new Date(iso)) / 3.156e10 >= 18;
 
+/** Liste de choix du voyageur : dossiers, puis élèves de l'annuaire sans dossier actif (candidats en tête), puis création. */
+function listeVoyageurs(lu, valeur) {
+  let cands = [];
+  if (lu) cands = P.candidats(base.annuaire, lu.champs.nom.valeur, lu.champs.prenoms.valeur, lu.champs.naissance.valeur);
+  const actif = e => { const d = e.dossier && base.personnes.get(e.dossier); return d && !d.desiste; };
+  const libre = base.annuaire.eleves.filter(e => !actif(e));
+  const autres = libre.filter(e => !cands.includes(e)).sort(tri);
+  const opt = (v, t) => h('option', { value: v, selected: v === valeur }, t);
+  return h('select', {}, opt('', '— choisir l\'élève ou l\'adulte concerné —'),
+    h('optgroup', { label: 'Dossiers' }, dossiers().map(p => opt(p.id, `${p.nom} ${p.prenom}${p.classe ? ' (' + p.classe + ')' : p.statut === 'adulte' ? ' (adulte)' : ''}${p.desiste ? ' — désisté' : ''}`))),
+    cands.filter(e => !actif(e)).length ? h('optgroup', { label: 'Annuaire : correspondances possibles' }, cands.filter(e => !actif(e)).map(e => opt('a:' + e.id, `★ ${e.nom} ${e.prenom} (${e.classe}) — à inscrire`))) : null,
+    autres.length ? h('optgroup', { label: 'Annuaire des classes : à inscrire' }, autres.map(e => opt('a:' + e.id, `${e.nom} ${e.prenom} (${e.classe})`))) : null,
+    lu ? h('optgroup', { label: 'Créer' }, opt('__eleve', '➕ Nouvel élève hors des classes importées'), opt('__adulte', '➕ Nouvel adulte (prof, accompagnateur)')) : null);
+}
+
+/** Traduit le choix en dossier à enregistrer (copie), avec l'annuaire modifié s'il faut inscrire ou réintégrer. */
+function resoudre(valeur, lecture) {
+  if (!valeur) { message('Choisissez l\'élève ou l\'adulte concerné.', true); return null; }
+  const reintegrer = p => {
+    if (!p.desiste) return true;
+    if (!confirm(`${p.nom} ${p.prenom} s'était désisté. Le réintégrer au voyage ?`)) return false;
+    delete p.desiste; return true;
+  };
+  if (valeur.startsWith('a:')) {
+    const a = structuredClone(base.annuaire), e = a.eleves.find(x => x.id === valeur.slice(2));
+    const ex = e.dossier && base.personnes.get(e.dossier);
+    const p = ex ? structuredClone(ex) : { id: base.nouvelId(), statut: 'eleve', nom: e.nom, prenom: e.prenom, naissance: e.naissance, sexe: '', classe: e.classe, annuaireId: e.id, provisoire: true };
+    if (!reintegrer(p)) return null;
+    e.inscrit = true; e.dossier = p.id;
+    return { p, annuaire: a };
+  }
+  if (valeur === '__eleve' || valeur === '__adulte') {
+    let classe = '';
+    if (valeur === '__eleve') { classe = prompt('Classe de cet élève (hors des classes importées) :', ''); if (classe === null) return null; }
+    return { p: { id: base.nouvelId(), statut: valeur === '__eleve' ? 'eleve' : 'adulte', nom: lecture.nom, prenom: premierPrenom(lecture.prenoms), naissance: lecture.naissance, sexe: lecture.sexe, classe: classe.trim() }, annuaire: null };
+  }
+  const ex = base.personnes.get(valeur);
+  if (!ex) return null;
+  const p = structuredClone(ex);
+  let annuaire = null;
+  if (p.desiste) {
+    if (!reintegrer(p)) return null;
+    const e = p.annuaireId && entreeAnnuaire(p.annuaireId);
+    if (e) { annuaire = structuredClone(base.annuaire); const x = annuaire.eleves.find(y => y.id === e.id); x.inscrit = true; x.dossier = p.id; }
+  }
+  return { p, annuaire };
+}
+
 function carte(piece, zone, eleveFixe) {
+  const nouveau = zone.dataset.nouveau === '1';
   const images = () => piece.unites.map(u => L.vignette(u, 2000));
   const finir = () => { piece.unites.forEach(u => { u.traitee = true; u.canvas = null; u.lignes = null; }); afficherCartes(zone, eleveFixe && base.personnes.get(eleveFixe.id)); };
+  const apres = p => { finir(); if (eleveFixe || nouveau) afficher('fiche', { id: p.id }); };
   const vign = h('div', { class: 'vignettes' }, piece.unites.map(u => {
     const cv = L.vignette(u); cv.title = 'Appuyer pour agrandir'; cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv;
   }));
   const div = h('div', { class: 'carte' });
   if (piece.douteuse) ap(div, h('div', { class: 'bandeau orange' }, 'Une image a été jointe à cette pièce sans preuve (ni numéro, ni nom, ni date) : est-ce bien son autre face ? ',
-    h('button', { class: 'petit secondaire', onclick: () => { piece.douteuse.separee = true; separer(piece.douteuse); afficherCartes(zone, eleveFixe); } }, 'Non, c\'est un autre document')));
+    h('button', { class: 'petit secondaire', onclick: () => { separer(piece.douteuse); afficherCartes(zone, eleveFixe); } }, 'Non, c\'est un autre document')));
 
-  // choix du voyageur concerné
   const lu = piece.mrz ? L.lirePiece(piece) : null;
-  let cible = eleveFixe;
-  if (!cible && lu) cible = proposerVoyageur(lu);
-  const choix = h('select', {}, h('option', { value: '' }, '— choisir le voyageur concerné —'),
-    voyageurs().map(p => h('option', { value: p.id, selected: cible && cible.id === p.id }, `${p.nom} ${p.prenom}${p.classe ? ' (' + p.classe + ')' : ''}`)),
-    lu ? h('option', { value: '__adulte' }, '➕ Nouvel adulte, d\'après cette pièce') : null);
-  const voyageur = () => {
-    if (choix.value === '__adulte') return { creer: true };
-    return base.personnes.get(choix.value) || null;
-  };
+  // proposition : l'élève du dossier ouvert ; sinon un dossier existant ; sinon un seul élève de l'annuaire au nom proche
+  let valeur = eleveFixe ? eleveFixe.id : '';
+  if (!valeur && lu) {
+    const v = proposerVoyageur(lu);
+    if (v) valeur = v.id;
+    else {
+      const parNom = P.candidats(base.annuaire, lu.champs.nom.valeur, lu.champs.prenoms.valeur, lu.champs.naissance.valeur).filter(e => P.proche(e.nom, lu.champs.nom.valeur));
+      if (parNom.length === 1) valeur = 'a:' + parNom[0].id;
+    }
+  }
+  const choix = listeVoyageurs(lu, valeur);
 
   if (!lu) {
+    const pourDossier = async suite => {
+      if (choix.value.startsWith('__')) return message('Pour un document sans MRZ, choisissez un dossier ou un élève de l\'annuaire.', true);
+      const r = resoudre(choix.value, null);
+      if (!r) return;
+      if (r.annuaire || !base.personnes.has(r.p.id) || r.p.desiste !== base.personnes.get(r.p.id).desiste) {
+        const ok = await agir('Inscription…', async () => { await base.enregistrer([r.p], 'inscrit', r.annuaire); return true; });
+        if (!ok) return;
+      }
+      suite(r.p);
+    };
     ap(div, h('h3', {}, 'Document sans MRZ'), vign,
       h('p', { class: 'hint' }, 'Pas de bande MRZ lisible : AST, livret de famille, ou pièce mal cadrée. Indiquez ce que c\'est.'),
-      eleveFixe ? null : [h('label', {}, 'Voyageur concerné'), choix],
+      eleveFixe ? null : [h('label', {}, 'Élève concerné'), choix],
       h('div', { class: 'boutons' },
-        h('button', { onclick: () => { const p = voyageur(); if (!p || p.creer) return message('Choisissez le voyageur.', true); const im = images(); finir(); afficher('ast', { id: p.id, images: im }); } }, 'C\'est l\'AST : la saisir'),
-        h('button', { class: 'secondaire', onclick: async () => {
-          const p = voyageur(); if (!p || p.creer) return message('Choisissez le voyageur.', true);
-          const q = structuredClone(p); archiver(q, 'livret'); q.livret = { deuxNoms: false, ...signature() };
+        h('button', { onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ast', { id: p.id, images: im }); }) }, 'C\'est l\'AST : la saisir'),
+        h('button', { class: 'secondaire', onclick: () => pourDossier(async p => {
+          const q = structuredClone(base.personnes.get(p.id)); archiver(q, 'livret'); q.livret = { deuxNoms: false, ...signature() };
           const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'livret de famille reçu'); return true; });
-          if (ok) { message('Livret noté comme reçu : cochez la filiation dans le dossier après vérification.'); finir(); if (eleveFixe) afficher('fiche', { id: p.id }); }
-        } }, 'C\'est le livret de famille'),
-        h('button', { class: 'secondaire', onclick: () => { const p = voyageur(); if (!p || p.creer) return message('Choisissez le voyageur.', true); const im = images(); finir(); afficher('saisie', { id: p.id, cible: 'identite', images: im }); } }, 'Pièce d\'identité : saisie manuelle'),
+          if (ok) { message('Livret noté comme reçu : cochez la filiation dans le dossier après vérification.'); apres(q); }
+        }) }, 'C\'est le livret de famille'),
+        h('button', { class: 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('saisie', { id: p.id, cible: 'identite', images: im }); }) }, 'Pièce d\'identité : saisie manuelle'),
         h('button', { class: 'danger', onclick: finir }, 'Ignorer')));
     return div;
   }
 
   // pièce avec MRZ : formulaire prérempli + destination
   const f = formIdentite(lu);
-  const rouges = Object.entries(lu.champs).filter(([, x]) => x.etat === 'rouge').length, oranges = Object.entries(lu.champs).filter(([, x]) => x.etat === 'orange').length;
-  const ref = cible;
+  const rouges = Object.values(lu.champs).filter(x => x.etat === 'rouge').length, oranges = Object.values(lu.champs).filter(x => x.etat === 'orange').length;
   let suggestion = 'identite', alerte = null;
-  if (ref && !ref.creer) {
-    const memeNom = cle(lu.champs.nom.valeur) === cle(ref.nom), memeNaiss = !ref.naissance || lu.champs.naissance.valeur === ref.naissance;
+  const ref = valeur.startsWith('a:') ? entreeAnnuaire(valeur.slice(2)) : base.personnes.get(valeur);
+  if (ref) {
+    const nomRef = ref.identite ? ref.identite.nom : ref.nom, naissRef = ref.identite ? ref.identite.naissance : ref.naissance;
+    const memeNom = P.proche(lu.champs.nom.valeur, nomRef), memeNaiss = !naissRef || lu.champs.naissance.valeur === naissRef;
     if (!(memeNom && memeNaiss)) {
-      if (ref.statut === 'eleve' && estAdulteNe(lu.champs.naissance.valeur)) suggestion = 'parent';
+      if (ref.statut !== 'adulte' && estAdulteNe(lu.champs.naissance.valeur)) suggestion = 'parent';
       else alerte = `Cette pièce ne semble pas être celle de ${ref.nom} ${ref.prenom} (${memeNom ? 'date de naissance différente' : 'nom différent'}).`;
+    } else if (cle(lu.champs.nom.valeur) !== cle(nomRef) || (ref.prenom && !P.proche(premierPrenom(lu.champs.prenoms.valeur), ref.prenom))) {
+      alerte = `Orthographe différente de la liste de classe (${ref.nom} ${ref.prenom}) : c'est la pièce qui fait foi.`;
     }
-  }
+  } else if (!eleveFixe) alerte = 'Aucun élève correspondant trouvé (même date de naissance, nom proche) : choisissez dans la liste, ou créez un nouvel élève.';
   const enregistrer = async quoi => {
     let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
-    let p = voyageur();
-    if (!p) return message('Choisissez le voyageur concerné.', true);
-    if (p.creer) p = { id: base.nouvelId(), statut: 'adulte', nom: val.nom, prenom: premierPrenom(val.prenoms), naissance: val.naissance, sexe: val.sexe, classe: '' };
-    else p = structuredClone(p);
+    if (quoi === 'parent' && choix.value.startsWith('__')) return message('Choisissez d\'abord l\'élève dont c\'est le parent.', true);
+    const r = resoudre(choix.value, val);
+    if (!r) return;
+    const p = r.p;
     if (quoi === 'parent' && p.statut !== 'eleve') return message('La pièce d\'un parent ne concerne que les élèves.', true);
+    if (p[quoi] && !confirm(`${p.nom} ${p.prenom} a déjà ${quoi === 'parent' ? 'une pièce du parent' : 'une pièce d\'identité'} validée (${TYPES_PIECE[p[quoi].format] || 'pièce'} n° ${p[quoi].numero || '?'}). La remplacer par celle-ci ? L'ancienne reste dans l'historique.`)) return;
     archiver(p, quoi); p[quoi] = { ...val, ...signature() };
-    const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], quoi === 'parent' ? 'pièce du parent lue et validée' : 'pièce lue et validée'); return true; });
-    if (ok) { message(`Enregistré pour ${p.nom} ${p.prenom}.`); finir(); if (eleveFixe) afficher('fiche', { id: p.id }); }
+    if (quoi === 'identite') adopterIdentite(p);
+    const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], quoi === 'parent' ? 'pièce du parent lue et validée' : 'pièce lue et validée', r.annuaire); return true; });
+    if (ok) { message(`Enregistré pour ${p.nom} ${p.prenom}.`); apres(p); }
   };
-  const bElv = h('button', { class: suggestion === 'identite' ? 'suggere' : 'secondaire', onclick: () => enregistrer('identite') }, 'Valider : pièce du voyageur');
+  const bElv = h('button', { class: suggestion === 'identite' ? 'suggere' : 'secondaire', onclick: () => enregistrer('identite') }, 'Valider : pièce de l\'élève ou de l\'adulte');
   const bPar = h('button', { class: suggestion === 'parent' ? 'suggere' : 'secondaire', onclick: () => enregistrer('parent') }, 'Valider : pièce du parent signataire');
   ap(div, h('h3', {}, `${TYPES_PIECE[lu.format] || lu.format} — ${lu.champs.nom.valeur} ${premierPrenom(lu.champs.prenoms.valeur)}`), vign,
     lu.valide ? null : h('div', { class: 'bandeau rouge' }, 'Les chiffres de contrôle de la MRZ ne concordent pas : vérifiez chaque champ sur la pièce.'),
     rouges || oranges ? h('div', { class: 'bandeau ' + (rouges ? 'rouge' : 'orange') }, `${rouges ? rouges + ' champ(s) rouge(s) à saisir ou corriger' : ''}${rouges && oranges ? ' · ' : ''}${oranges ? oranges + ' champ(s) orange à vérifier d\'un coup d\'œil' : ''}. Comparez avec les extraits de la pièce.`)
       : h('div', { class: 'bandeau vert' }, 'Lecture confirmée par la MRZ et le texte imprimé.'),
     alerte ? h('div', { class: 'bandeau orange' }, alerte) : null,
-    h('label', {}, 'Voyageur concerné'), choix,
+    eleveFixe ? null : [h('label', {}, 'Élève ou adulte concerné'), choix],
     f.bloc,
     h('div', { class: 'boutons' }, bElv, bPar, h('button', { class: 'danger', onclick: finir }, 'Ignorer')));
   return div;
 }
 function separer(u) { u.seule = true; }   // l'image devient un document à part
 
-VUES.lot = c => {
+VUES.lot = (c, { nouveau } = {}) => {
   const resultats = h('div');
-  ap(c, h('h1', {}, 'Dépôt en lot'),
-    h('section', {}, h('p', {}, 'Pour un PDF de photocopies scannées au copieur, ou une série de photos de plusieurs élèves. Une pièce par page ou par photo ; recto et verso à la suite.'),
-      h('p', { class: 'hint' }, 'Chaque pièce lue est proposée pour l\'élève de même nom et même date de naissance. Les pièces des parents et les AST sont à attribuer à la main.'),
+  if (nouveau) resultats.dataset.nouveau = '1';
+  ap(c, h('h1', {}, nouveau ? 'Nouvel élève' : 'Dépôt en lot'),
+    h('section', {}, nouveau
+      ? h('p', {}, 'Photographiez la pièce d\'identité de l\'élève (recto et verso pour une carte). Le dossier est créé avec le nom de la pièce, qui fait foi ; la classe est retrouvée dans l\'annuaire (même date de naissance, nom proche). Vous continuez ensuite dans son dossier (AST, pièce du parent…).')
+      : h('p', {}, 'Pour un PDF de photocopies scannées au copieur, ou une série de photos de plusieurs élèves. Une pièce par page ou par photo ; recto et verso à la suite.'),
+      h('p', { class: 'hint' }, 'Chaque pièce est proposée pour l\'élève de même date de naissance et de nom proche, parmi les dossiers puis l\'annuaire des classes. Les pièces des parents et les AST sont à attribuer à la main.'),
       h('div', { class: 'boutons' },
-        h('button', { onclick: () => capturer('fichiers', resultats, null) }, 'Importer un PDF ou des photos'),
-        h('button', { class: 'secondaire', onclick: () => capturer('photo', resultats, null) }, 'Prendre une photo'))),
+        nouveau ? h('button', { onclick: () => capturer('photo', resultats, null) }, 'Prendre une photo') : null,
+        h('button', { class: nouveau ? 'secondaire' : null, onclick: () => capturer('fichiers', resultats, null) }, 'Importer un PDF ou des photos'),
+        nouveau ? null : h('button', { class: 'secondaire', onclick: () => capturer('photo', resultats, null) }, 'Prendre une photo'))),
     resultats,
     h('p', { class: 'hint' }, 'Supprimez le PDF du copieur et de votre ordinateur une fois le dépôt terminé.'));
   if (depots.has('lot')) afficherCartes(resultats, null);
