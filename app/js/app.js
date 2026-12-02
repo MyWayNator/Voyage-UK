@@ -7,6 +7,8 @@ import { bilan, cle, fr, premierPrenom, pire, TYPES_PIECE } from './regles.js';
 import * as Pi from './pieces.js';
 import { SORTES } from './pieces.js';
 import * as K from './courrier.js';
+import * as D from './documents.js';
+import * as Session from './session.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -64,14 +66,14 @@ async function agir(texte, f) {
 const VUES = {};
 function afficher(nom, params = {}) {
   vueCourante = { nom, params };
-  document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('actif', b.dataset.vue === nom || (nom === 'fiche' && b.dataset.vue === 'voyageurs') || ((nom === 'saisie' || nom === 'ast') && b.dataset.vue === 'voyageurs')));
+  document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('actif', b.dataset.vue === nom || (nom === 'fiche' && b.dataset.vue === 'voyageurs') || ((nom === 'saisie' || nom === 'ast' || nom === 'ceam') && b.dataset.vue === 'voyageurs') || (nom === 'courrier' && b.dataset.vue === 'tableau')));
   const c = $('#contenu');
   c.replaceChildren();
   VUES[nom](c, params);
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('header nav button').forEach(b => b.addEventListener('click', () => afficher(b.dataset.vue)));
-$('#btnQuitter').addEventListener('click', () => { base = null; location.hash = ''; location.reload(); });
+$('#btnQuitter').addEventListener('click', async () => { base = null; await Session.oublier(); location.hash = ''; location.reload(); });
 $('#btnActualiser').addEventListener('click', () => agir('Actualisation…', async () => { await base.recharger(); afficher(vueCourante.nom, vueCourante.params); message('Données à jour.'); }));
 
 // adresse du relais : réglage local, ou lien d'invitation …/app/#relais=<adresse>
@@ -89,8 +91,8 @@ const tri = (a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr') || (a.preno
 // voyageurs = dossiers actifs ; un élève désisté garde son dossier, mis de côté
 const dossiers = () => [...base.personnes.values()].sort(tri);
 const voyageurs = () => dossiers().filter(p => !p.desiste);
-const aDesPieces = p => !!(p.identite || p.ast || p.parent || p.livret);
-const piecesDe = p => [p.identite && 'pièce d\'identité', p.ast && 'AST', p.parent && 'pièce du parent', p.livret && 'livret de famille'].filter(Boolean);
+const aDesPieces = p => !!(p.identite || p.ast || p.parent || p.livret || p.ceam || Object.keys(p.docs || {}).length);
+const piecesDe = p => [p.identite && 'pièce d\'identité', p.ast && 'AST', p.parent && 'pièce du parent', p.livret && 'livret de famille', p.ceam && 'CEAM', Object.keys(p.docs || {}).length && 'autres documents'].filter(Boolean);
 const entreeAnnuaire = id => base.annuaire.eleves.find(e => e.id === id);
 /** Le nom de la pièce d'identité validée devient le nom du dossier (il fait foi). */
 function adopterIdentite(p) {
@@ -104,11 +106,21 @@ const estAdmin = () => base && base.role === 'admin';
 // =====================================================================
 // Connexion, installation
 // =====================================================================
+/** Après connexion (mot de passe, session reprise ou démonstration) : en-tête et premier écran. */
+function entrer(r) {
+  majMoi();
+  if (r === 'a_creer') return afficher('creerVoyage');
+  $('#barre').classList.remove('hidden');
+  if (r === 'provisoire') return afficher('motDePasse', { force: true });
+  if (base.illisibles && base.illisibles.length) message(`${base.illisibles.length} fichier(s) illisible(s) ignoré(s).`, true);
+  afficher('tableau');
+}
 VUES.connexion = c => {
   $('#barre').classList.add('hidden');
   const url = h('input', { type: 'url', value: lireLocal(RELAIS_CLE), placeholder: 'https://script.google.com/macros/s/…/exec' });
   const id = h('input', { type: 'text', value: lireLocal(ID_CLE), autocomplete: 'username', autocapitalize: 'none' });
   const mdp = h('input', { type: 'password', autocomplete: 'current-password' });
+  const rester = h('input', { type: 'checkbox' });
   const go = async e => {
     e.preventDefault();
     if (!url.value.trim() || !id.value.trim() || !mdp.value) return message('Renseignez l\'adresse du relais, l\'identifiant et le mot de passe.', true);
@@ -116,30 +128,90 @@ VUES.connexion = c => {
     const b = new Base(url.value.trim());
     const r = await agir('Connexion et déchiffrement…', () => b.connecter(id.value, mdp.value));
     if (!r) return;
-    base = b;
-    $('#moi').textContent = `${base.id} (${base.role === 'admin' ? 'administrateur' : 'prof'})`;
-    if (r === 'a_creer') return afficher('creerVoyage');
-    if (r === 'sans_cle') { base = null; return message('Votre accès existe mais aucune clé n\'a été préparée pour vous : demandez à un administrateur de réinitialiser votre mot de passe.', true); }
-    $('#barre').classList.remove('hidden');
-    if (r === 'provisoire') return afficher('motDePasse', { force: true });
-    if (base.illisibles.length) message(`${base.illisibles.length} fichier(s) illisible(s) ignoré(s).`, true);
-    afficher('tableau');
+    if (r === 'sans_cle') return message('Votre accès existe mais aucune clé n\'a été préparée pour vous : demandez à un administrateur de réinitialiser votre mot de passe.', true);
+    base = b; brancher(base);
+    if (rester.checked && r === 'ok') await Session.memoriser({ url: base.url, id: base.id, role: base.role, jeton: base.jeton, cle: base.cle }).catch(() => message('Impossible de rester connecté sur ce navigateur.', true));
+    entrer(r);
   };
-  ap(c, 
+  const reprise = h('div');
+  Session.lire().then(sess => {
+    if (!sess) return;
+    const fin = new Date(sess.expire).toTimeString().slice(0, 5);
+    reprise.replaceChildren(h('section', {}, h('h2', {}, 'Session gardée sur cet appareil'),
+      h('p', {}, `${sess.id} — jusqu'à ${fin}, sans retaper le mot de passe.`),
+      h('div', { class: 'boutons serres' },
+        h('button', { onclick: async () => {
+          const ok = await agir('Reprise de la session…', async () => { const o = await Session.ouvrirSession(sess); const b = new Base(o.url); await b.reprendre(o); base = b; brancher(base); return true; });
+          if (ok) entrer('ok'); else { await Session.oublier(); afficher('connexion'); }
+        } }, 'Reprendre la session'),
+        h('button', { class: 'secondaire', onclick: async () => { await Session.oublier(); afficher('connexion'); } }, 'Oublier cette session'))));
+  });
+  ap(c,
     h('h1', {}, 'Voyage UK — collecte des pièces'),
+    reprise,
     h('section', {},
       h('form', { onsubmit: go },
         h('label', {}, 'Adresse du relais'), url,
         h('p', { class: 'hint' }, 'Fournie par l\'administrateur (lien d\'invitation). Elle est retenue sur cet appareil.'),
         h('label', {}, 'Identifiant'), id,
         h('label', {}, 'Mot de passe'), mdp,
+        h('label', { class: 'case' }, rester, 'Rester connecté 8 h sur cet appareil (appareil personnel uniquement)'),
         h('div', { class: 'boutons' }, h('button', { type: 'submit' }, 'Se connecter')))),
+    h('section', {}, h('h2', {}, 'Découvrir l\'appli'),
+      h('p', { class: 'hint' }, 'Un voyage complet sur des données entièrement fictives, pour présenter l\'appli. Tout reste dans ce navigateur : rien n\'est envoyé, vos vraies données ne sont jamais touchées. Recharger la page efface la démonstration.'),
+      h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: async () => {
+        const Demo = await import('./demo.js');
+        const b = await agir('Préparation de la démonstration…', () => Demo.demarrerDemo(t => attente(t)));
+        if (!b) return;
+        base = b; brancher(base); modeDemo(true); entrer('ok');
+      } }, 'Essayer avec des données fictives'))),
     h('section', {},
       h('h2', {}, 'Confidentialité'),
       h('p', { class: 'hint' }, 'Les données sont chiffrées sur cet appareil avant tout envoi : le relais Google ne stocke que des fichiers illisibles. ' +
         'Les photos des pièces sont lues sur l\'appareil puis oubliées ; elles ne sont jamais enregistrées. Se déconnecter ou fermer la page efface tout de la mémoire.')),
     h('p', { class: 'hint' }, 'Première mise en service : ', h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('installation'); } }, 'préparer le premier compte administrateur')));
 };
+
+// ---------- mode démonstration : repères visuels ----------
+const enDemo = () => base && base.url === 'demo:';
+function modeDemo(actif) {
+  document.body.classList.toggle('demo', actif);
+  document.title = (actif ? '[DÉMO] ' : '') + 'Voyage UK — collecte';
+  let b = $('#bandeauDemo');
+  if (actif && !b) {
+    b = h('div', { id: 'bandeauDemo', role: 'status' }, h('span', {}, 'MODE DÉMONSTRATION — données fictives, rien n\'est enregistré'),
+      h('button', { class: 'petit', onclick: () => location.reload() }, 'Quitter la démonstration'));
+    document.body.prepend(b);
+  }
+  if (!actif && b) b.remove();
+}
+
+// ---------- utilisateur connecté : prénom et pastille ----------
+const COULEURS = ['#2f5fb3', '#1e7a3c', '#9a6200', '#b3261e', '#8e3fb0', '#00838f', '#c2185b', '#5d4037'];
+const monCompte = () => base && base.voyage && base.voyage.comptes.find(k => k.id === base.id);
+function couleurDe(k) { if (k && k.couleur) return k.couleur; let h0 = 0; for (const ch of (k ? k.id : '?')) h0 = (h0 * 31 + ch.charCodeAt(0)) >>> 0; return COULEURS[h0 % COULEURS.length]; }
+function pastille(k, taille = 30) {
+  const initiales = k ? ((k.prenom || '')[0] || '') + ((k.nom || '')[0] || '') : '?';
+  if (k && k.photo) return h('img', { class: 'pastille', src: k.photo, alt: '', width: taille, height: taille, style: `width:${taille}px;height:${taille}px` });
+  return h('span', { class: 'pastille', style: `background:${couleurDe(k)};width:${taille}px;height:${taille}px;font-size:${Math.round(taille * 0.4)}px` }, initiales.toUpperCase() || '?');
+}
+function majMoi() {
+  const k = monCompte();
+  $('#moi').replaceChildren(pastille(k), h('span', {}, k ? `${k.prenom || k.id}` : base.id), h('span', { class: 'muted' }, base.role === 'admin' ? ' · administrateur' : ' · prof'));
+}
+/** Branche les besoins d'interface de la base (mot de passe redemandé pour une action sensible). */
+function brancher(b) { b.demanderMotDePasse = () => demanderMotDePasse('Pour cette action, retapez votre mot de passe.'); }
+function demanderMotDePasse(texte) {
+  return new Promise(ok => {
+    const champ = h('input', { type: 'password', autocomplete: 'current-password' });
+    const fond = h('div', { id: 'choix' });
+    const fin = v => { fond.remove(); ok(v); };
+    ap(fond, h('div', { class: 'carte' }, h('h2', {}, 'Mot de passe'), h('p', {}, texte), champ,
+      h('div', { class: 'boutons' }, h('button', { onclick: () => fin(champ.value) }, 'Valider'), h('button', { class: 'secondaire', onclick: () => fin(null) }, 'Annuler'))));
+    document.body.append(fond); champ.focus();
+    champ.addEventListener('keydown', e => { if (e.key === 'Enter') fin(champ.value); });
+  });
+}
 
 VUES.installation = c => {
   const id = h('input', { type: 'text', autocapitalize: 'none', placeholder: 'ex. jdupont' });
@@ -181,7 +253,7 @@ VUES.creerVoyage = c => {
       h('div', { class: 'grille' }, nom.bloc, prenom.bloc), f.bloc,
       h('div', { class: 'boutons' }, h('button', { onclick: async () => {
         const ok = await agir('Création du voyage…', async () => { await base.creerVoyage(f.lire(), { nom: nom.entree.value.trim().toUpperCase(), prenom: prenom.entree.value.trim() }); return true; });
-        if (ok) { $('#barre').classList.remove('hidden'); afficher('tableau'); }
+        if (ok) entrer('ok');
       } }, 'Créer le voyage'))),
     h('section', {}, h('h2', {}, 'Ou : transfert vers un nouveau relais'),
       h('p', { class: 'hint' }, 'Restaurer une sauvegarde chiffrée de l\'appli (même identifiant et même mot de passe qu\'au moment de la sauvegarde).'),
@@ -220,8 +292,13 @@ VUES.tableau = c => {
   for (const p of tous) for (const i of bilans.get(p.id).items) if (i.etat === 'rouge') manque[i.libelle] = (manque[i.libelle] || 0) + 1;
   const rienRecu = eleves.filter(p => !aDesPieces(p)).length, desistes = dossiers().filter(p => p.desiste).length;
   const jours = Math.ceil((new Date(v.depart) - new Date()) / 864e5);
+  const resp = v.comptes.find(k => k.id === v.responsable);
+  const vieilleSauvegarde = estAdmin() && !enDemo() && tous.length && (!v.derniereSauvegarde || Date.now() - new Date(v.derniereSauvegarde.le) > 7 * 864e5);
   ap(c, h('h1', {}, `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`),
-    h('p', { class: 'muted' }, `Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}`),
+    h('p', { class: 'muted' }, `Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}${resp ? ` · responsable : ${resp.prenom} ${resp.nom}` : ''}`),
+    vieilleSauvegarde ? h('div', { class: 'bandeau orange' }, v.derniereSauvegarde ? `Dernière sauvegarde le ${fr(v.derniereSauvegarde.le.slice(0, 10))} (${v.derniereSauvegarde.par}), il y a plus de 7 jours. ` : 'Aucune sauvegarde n\'a encore été téléchargée. ',
+      h('button', { class: 'petit', onclick: () => afficher('reglages') }, 'Faire une sauvegarde')) : null,
+    sectionEcheances(v),
     h('section', {}, h('div', { class: 'chiffres' },
       h('div', { class: 'chiffre' }, h('b', {}, eleves.length), 'élèves'),
       h('div', { class: 'chiffre' }, h('b', {}, adultes.length), 'adultes'),
@@ -238,7 +315,7 @@ VUES.tableau = c => {
       const modifies = tous.filter(p => v.envoiLe && p.pieceModifieeLe && p.pieceModifieeLe > v.envoiLe);
       return h('section', {}, h('h2', {}, 'Documents officiels (Home Office, Irish Ferries)'),
         v.envoiLe ? h('p', {}, `Dernier envoi noté : le ${fr(v.envoiLe.slice(0, 10))} (${v.envoiPar}).`) : h('p', { class: 'muted' }, 'Aucun envoi noté pour le moment.'),
-        modifies.length ? h('div', { class: 'bandeau orange' }, `Pièce modifiée depuis cet envoi, mise à jour à envoyer : `, modifies.map((p, k) => [k ? ', ' : '', h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id: p.id }); } }, nomComplet(p))])) : null,
+        modifies.length ? h('div', { class: 'bandeau orange' }, `Pièce ajoutée ou modifiée depuis cet envoi, mise à jour à envoyer : `, modifies.map((p, k) => [k ? ', ' : '', h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id: p.id }); } }, nomComplet(p))])) : null,
         h('p', { class: 'hint' }, 'Notez chaque envoi : l\'appli signalera ensuite tout dossier dont la pièce change.'),
         h('div', { class: 'boutons serres' },
           h('button', { class: 'secondaire', onclick: async () => {
@@ -246,7 +323,8 @@ VUES.tableau = c => {
             v.envoiLe = new Date().toISOString(); v.envoiPar = base.id;
             if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) { message('Envoi noté.'); afficher('tableau'); }
           } }, 'Noter un envoi aujourd\'hui'),
-          h('button', { class: 'secondaire', onclick: () => afficher('courrier') }, 'Courrier aux familles (PDF)')));
+          h('button', { class: 'secondaire', onclick: () => afficher('courrier') }, 'Courrier aux familles (PDF)'),
+          h('button', { class: 'secondaire', onclick: () => afficher('courrier', { modele: 'relance' }) }, 'Relance des documents manquants (PDF)')));
     })(),
     h('section', {}, h('h2', {}, 'Commencer'),
       h('div', { class: 'boutons' },
@@ -260,6 +338,31 @@ VUES.tableau = c => {
 // =====================================================================
 // Liste des voyageurs
 // =====================================================================
+// ---------- échéancier ----------
+function dateEcheance(e, v) {
+  if (e.date) return e.date;
+  const d = new Date(v.depart + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - (e.jours || 0)); return d.toISOString().slice(0, 10);
+}
+function etatEcheance(e, v) {
+  if (e.faite) return { etat: 'vert', texte: 'faite' };
+  const j = Math.ceil((new Date(dateEcheance(e, v) + 'T00:00:00Z') - Date.now()) / 864e5);
+  if (j < 0) return { etat: 'rouge', texte: `dépassée de ${-j} jour(s)` };
+  if (j <= 3) return { etat: 'rouge', texte: j ? `dans ${j} jour(s)` : 'aujourd\'hui' };
+  if (j <= 14) return { etat: 'orange', texte: `dans ${j} jours` };
+  return { etat: 'vert', texte: `dans ${j} jours` };
+}
+function sectionEcheances(v) {
+  const liste = (v.echeances || []).filter(e => e.affichee).sort((a, b) => dateEcheance(a, v).localeCompare(dateEcheance(b, v)));
+  if (!liste.length) return null;
+  return h('section', {}, h('h2', {}, 'Échéancier'),
+    h('ul', { class: 'liste-bilan' }, liste.map(e => { const t = etatEcheance(e, v); return h('li', {}, pt(t.etat), h('div', { style: 'flex:1' }, h('b', {}, e.libelle), h('div', { class: 'muted' }, `${fr(dateEcheance(e, v))} · ${t.texte}`)),
+      h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: e.faite, onchange: async ev => {
+        e.faite = ev.target.checked;
+        if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) afficher('tableau');
+      } }), 'faite')); })),
+    h('p', { class: 'hint' }, 'Échéances réglables dans Réglages : ajouter, modifier, choisir celles qui s\'affichent.'));
+}
+
 let derniereRecherche = '';
 VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
   const v = base.voyage;
@@ -450,17 +553,43 @@ VUES.classes = c => {
 // Courrier aux familles (PDF) : la pièce que chaque élève doit emporter
 // =====================================================================
 const pourCourrier = p => ({ ...p, autresValables: Pi.autres(p, 'identite').filter(x => !x.invalide) });
-async function telechargerCourrier(liste, nomFichier) {
-  const avec = liste.filter(p => p.identite);
-  if (!avec.length) return message('Aucun élève de cette sélection n\'a de pièce retenue.', true);
-  const octets = await agir(`Fabrication du PDF (${avec.length} page(s))…`, () => K.fabriquer(avec.map(pourCourrier), base.voyage, { ...K.MODELE_DEFAUT, ...(base.voyage.courrier || {}) }));
+/** Ce qui manque au dossier, formulé pour les familles (les éléments internes sont omis). */
+function manquePourFamille(p) {
+  const out = [];
+  for (const i of bilan(p, base.voyage).items) {
+    if (i.etat !== 'rouge') continue;
+    if (i.cle === 'identite') out.push(/fournir/.test(i.texte) ? 'la pièce d\'identité de l\'élève (carte d\'identité ou passeport), valable jusqu\'au retour du voyage' : 'une pièce d\'identité de l\'élève valable jusqu\'au retour du voyage (celle reçue ne convient pas)');
+    else if (i.cle === 'ast') out.push(/fournir/.test(i.texte) ? 'l\'autorisation de sortie du territoire (formulaire Cerfa 15646), remplie et signée' : `l'autorisation de sortie du territoire, à refaire (${i.texte})`);
+    else if (i.cle === 'parent') out.push('la copie de la pièce d\'identité du parent signataire de l\'autorisation de sortie du territoire');
+    else if (i.cle === 'livret') out.push('la copie du livret de famille (le parent signataire ne porte pas le même nom que l\'enfant)');
+    else if (i.cle === 'ceam') out.push(/fournir/.test(i.texte) ? 'la carte européenne d\'assurance maladie (CEAM) de l\'élève, valable jusqu\'au retour' : `une carte européenne d'assurance maladie valable jusqu'au retour (${i.texte})`);
+    else if (i.cle.startsWith('doc-')) out.push(i.libelle.charAt(0).toLowerCase() + i.libelle.slice(1));
+    else if (i.cle === 'refaire') out.push(`document à refaire : ${i.texte}`);
+  }
+  return out;
+}
+const filigrane = () => enDemo() ? 'DÉMONSTRATION' : null;
+async function telechargerPdf(liste, modele, nomFichier) {
+  const octets = await agir(`Fabrication du PDF (${liste.length} page(s))…`, () => K.fabriquer(liste, base.voyage, modele, { filigrane: filigrane() }));
   if (!octets) return;
   const a = h('a', { href: URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })), download: nomFichier });
   document.body.append(a); a.click(); a.remove();
-  message(`PDF prêt (${avec.length} page(s)). Il contient des données personnelles : imprimez-le puis supprimez le fichier.`);
+  message(`PDF prêt (${liste.length} page(s)). Il contient des données personnelles : imprimez-le puis supprimez le fichier.`);
 }
-VUES.courrier = c => {
-  const m = { ...K.MODELE_DEFAUT, ...(base.voyage.courrier || {}) };
+async function telechargerCourrier(liste, nomFichier) {
+  const avec = liste.filter(p => p.identite);
+  if (!avec.length) return message('Aucun élève de cette sélection n\'a de pièce retenue.', true);
+  await telechargerPdf(avec.map(pourCourrier), { ...K.MODELE_DEFAUT, ...(base.voyage.courrier || {}) }, nomFichier);
+}
+async function telechargerRelance(liste, nomFichier) {
+  const avec = liste.map(p => ({ ...p, manque: manquePourFamille(p) })).filter(p => p.manque.length);
+  if (!avec.length) return message('Aucun document ne manque dans cette sélection.', true);
+  await telechargerPdf(avec, { ...K.RELANCE_DEFAUT, ...(base.voyage.courrierRelance || {}) }, nomFichier);
+}
+VUES.courrier = (c, { modele = 'piece' } = {}) => {
+  const relance = modele === 'relance';
+  const defaut = relance ? K.RELANCE_DEFAUT : K.MODELE_DEFAUT, cleTexte = relance ? 'courrierRelance' : 'courrier';
+  const m = { ...defaut, ...(base.voyage[cleTexte] || {}) };
   const titre = h('input', { type: 'text', value: m.titre });
   const corps = h('textarea', { value: m.corps, style: 'min-height:340px' });
   const signature = h('input', { type: 'text', value: m.signature });
@@ -469,26 +598,34 @@ VUES.courrier = c => {
   const choix = h('select', {}, h('option', { value: '' }, 'Tous les élèves'), classes.map(k => h('option', { value: k }, `Classe ${k}`)));
   const plusieurs = h('input', { type: 'checkbox' });
   const info = h('p', { class: 'hint' });
-  const selection = () => eleves.filter(p => (!choix.value || p.classe === choix.value) && (!plusieurs.checked || Pi.autres(p, 'identite').some(x => !x.invalide)));
+  const selection = () => eleves.filter(p => (!choix.value || p.classe === choix.value) && (relance || !plusieurs.checked || Pi.autres(p, 'identite').some(x => !x.invalide)));
   const majInfo = () => {
-    const l = selection(), sans = l.filter(p => !p.identite);
+    const l = selection();
+    if (relance) { const n = l.filter(p => manquePourFamille(p).length).length; info.textContent = `${n} courrier(s) de relance (dossiers auxquels il manque au moins un document)`; return; }
+    const sans = l.filter(p => !p.identite);
     info.textContent = `${l.length - sans.length} courrier(s)` + (sans.length ? ` · sans pièce retenue, donc sans courrier : ${sans.map(nomComplet).join(', ')}` : '');
   };
   [choix, plusieurs].forEach(x => x.addEventListener('input', majInfo));
+  const nomF = () => `${relance ? 'relance' : 'courrier-pieces'}-${choix.value ? choix.value.replace(/\W+/g, '') : 'tous'}.pdf`;
   ap(c, h('h1', {}, 'Courrier aux familles'),
+    h('div', { class: 'boutons serres', style: 'margin-bottom:12px' },
+      h('button', { class: relance ? 'secondaire' : '', onclick: () => afficher('courrier', { modele: 'piece' }) }, 'Pièce à emporter'),
+      h('button', { class: relance ? '' : 'secondaire', onclick: () => afficher('courrier', { modele: 'relance' }) }, 'Relance : documents manquants')),
     h('section', {}, h('h2', {}, 'Fabriquer le PDF'),
-      h('p', {}, 'Une page par élève : la pièce retenue, celle qu\'il doit emporter, et la liste des autres pièces reçues qui ne serviront pas.'),
-      h('div', { class: 'grille' }, h('div', {}, choix), h('label', { class: 'case' }, plusieurs, 'Seulement les élèves qui ont fourni plusieurs pièces')), info,
-      h('div', { class: 'boutons serres' }, h('button', { onclick: () => telechargerCourrier(selection(), `courrier-pieces-${choix.value ? choix.value.replace(/\W+/g, '') : 'tous'}.pdf`) }, 'Télécharger le PDF'))),
+      h('p', {}, relance ? 'Une page par élève dont le dossier est incomplet, avec la liste de ce qui manque, formulée pour les familles.' : 'Une page par élève : la pièce retenue, celle qu\'il doit emporter, et la liste des autres pièces reçues qui ne serviront pas.'),
+      h('div', { class: 'grille' }, h('div', {}, choix), relance ? null : h('label', { class: 'case' }, plusieurs, 'Seulement les élèves qui ont fourni plusieurs pièces')), info,
+      h('div', { class: 'boutons serres' }, h('button', { onclick: () => (relance ? telechargerRelance : telechargerCourrier)(selection(), nomF()) }, 'Télécharger le PDF'))),
     h('section', {}, h('h2', {}, 'Texte du courrier'),
-      h('p', { class: 'hint' }, `Champs remplacés pour chaque élève : ${K.CHAMPS_MODELE}. Le paragraphe {piece} est remplacé par l'encadré de la pièce à emporter. Paragraphes séparés par une ligne vide.`),
+      h('p', { class: 'hint' }, relance
+        ? `Champs remplacés pour chaque élève : ${K.CHAMPS_RELANCE}. Le paragraphe {manque} devient la liste des documents manquants. Paragraphes séparés par une ligne vide.`
+        : `Champs remplacés pour chaque élève : ${K.CHAMPS_MODELE}. Le paragraphe {piece} est remplacé par l'encadré de la pièce à emporter. Paragraphes séparés par une ligne vide.`),
       h('label', {}, 'Titre'), titre, h('label', {}, 'Texte'), corps, h('label', {}, 'Signature'), signature,
       h('div', { class: 'boutons serres' },
         h('button', { onclick: async () => {
-          base.voyage.courrier = { titre: titre.value.trim(), corps: corps.value, signature: signature.value.trim() };
+          base.voyage[cleTexte] = { titre: titre.value.trim(), corps: corps.value, signature: signature.value.trim() };
           if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) message('Texte enregistré pour tous les profs.');
         } }, 'Enregistrer le texte'),
-        h('button', { class: 'secondaire', onclick: () => { titre.value = K.MODELE_DEFAUT.titre; corps.value = K.MODELE_DEFAUT.corps; signature.value = K.MODELE_DEFAUT.signature; message('Texte proposé remis : enregistrez pour le garder.'); } }, 'Revenir au texte proposé'))));
+        h('button', { class: 'secondaire', onclick: () => { titre.value = defaut.titre; corps.value = defaut.corps; signature.value = defaut.signature; message('Texte proposé remis : enregistrez pour le garder.'); } }, 'Revenir au texte proposé'))));
   majInfo();
 };
 
@@ -620,14 +757,25 @@ VUES.fiche = (c, { id, brouillon }) => {
           if (e) { a = structuredClone(base.annuaire); const x = a.eleves.find(y => y.id === e.id); x.inscrit = false; x.dossier = null; }
           const ok = await agir('Suppression…', async () => { if (a) await base.enregistrer([], null, a); await base.supprimer(p); return true; });
           if (ok) { message('Dossier supprimé.'); afficher('voyageurs'); }
-        } }, 'Supprimer (dossier vide)')));
+        } }, 'Supprimer (dossier vide)'),
+        !neuf && estAdmin() && aDuContenu(p) ? h('button', { class: 'danger', onclick: async () => {
+          const t = prompt(`SUPPRESSION DÉFINITIVE du dossier de ${p.nom} ${p.prenom}, avec toutes ses pièces. Rien ne pourra être récupéré (sauf depuis une sauvegarde).\n\nPour confirmer, tapez le nom de famille : ${p.nom}`);
+          if (t === null) return;
+          if (cle(t) !== cle(p.nom)) return message('Nom différent : rien n\'a été supprimé.', true);
+          const e = p.annuaireId && entreeAnnuaire(p.annuaireId);
+          let a = null;
+          if (e) { a = structuredClone(base.annuaire); const x = a.eleves.find(y => y.id === e.id); x.inscrit = false; x.dossier = null; }
+          const ok = await agir('Suppression définitive…', async () => { if (a) await base.enregistrer([], null, a); await base.supprimer(p); return true; });
+          if (ok) { message('Dossier supprimé définitivement.'); afficher('voyageurs'); }
+        } }, 'Supprimer définitivement (administrateur)') : null));
     ap(c, h('section', {}, details));
     if (neuf) return;
   }
 
   // pièce d'identité du voyageur
-  if (p.statut === 'eleve' && p.identite) ap(c, h('div', { class: 'boutons serres', style: 'margin-bottom:14px' },
-    h('button', { class: 'secondaire', onclick: () => telechargerCourrier([p], `courrier-piece-${cle(p.nom).toLowerCase()}.pdf`) }, 'Courrier pour la famille (PDF)')));
+  if (p.statut === 'eleve' && (p.identite || manquePourFamille(p).length)) ap(c, h('div', { class: 'boutons serres', style: 'margin-bottom:14px' },
+    p.identite ? h('button', { class: 'secondaire', onclick: () => telechargerCourrier([p], `courrier-piece-${cle(p.nom).toLowerCase()}.pdf`) }, 'Courrier pour la famille (PDF)') : null,
+    manquePourFamille(p).length ? h('button', { class: 'secondaire', onclick: () => telechargerRelance([p], `relance-${cle(p.nom).toLowerCase()}.pdf`) }, 'Relance pour la famille (PDF)') : null));
   ap(c, sectionPieces(p, 'identite', p.statut === 'eleve' ? 'Pièce d\'identité pour le voyage' : 'Pièce d\'identité (passeport) pour le voyage', sauver,
     Pi.autres(p, 'identite').length ? 'Seule la pièce retenue figure sur les documents officiels : c\'est celle que le voyageur doit emporter.' : null));
 
@@ -651,6 +799,19 @@ VUES.fiche = (c, { id, brouillon }) => {
       h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: () => { p.eta = { obtenue: eta.checked, numeroPiece: p.identite ? p.identite.numero : '', ...signature() }; sauver('ETA'); } }, 'Enregistrer'))));
   }
 
+  // CEAM
+  if (v.ceamExigee !== false || p.ceam) ap(c, sectionPieces(p, 'ceam', 'Carte européenne d\'assurance maladie (CEAM)', sauver,
+    'Photographiez-la avec « Prendre une photo » en haut du dossier, ou saisissez-la à la main. Aucun numéro n\'est enregistré.'));
+  // autres documents demandés (simple case « reçu »)
+  const docs = (v.documents || []).filter(d => d.actif && (d.pour === 'tous' || (d.pour || 'eleves') === (p.statut === 'eleve' ? 'eleves' : 'adultes')));
+  if (docs.length) ap(c, h('section', {}, h('h2', {}, 'Autres documents'),
+    h('p', { class: 'hint' }, 'Seule la réception est notée, jamais le contenu.'),
+    docs.map(d => { const r = (p.docs || {})[d.id]; return h('label', { class: 'case' }, h('input', { type: 'checkbox', checked: !!r, onchange: ev => {
+      p.docs = p.docs || {};
+      if (ev.target.checked) p.docs[d.id] = { le: new Date().toISOString(), par: base.id }; else delete p.docs[d.id];
+      sauver(`${d.nom} : ${ev.target.checked ? 'reçu' : 'non reçu'}`);
+    } }), d.nom, r ? h('span', { class: 'muted' }, ` — reçu le ${fr(r.le.slice(0, 10))} (${r.par})`) : null); })));
+
   // à refaire, notes
   const motif = champTexte('Document à refaire (motif)', { placeholder: 'ex. photocopie illisible, AST non signée…' });
   const notes = h('textarea', { value: p.notes || '' });
@@ -672,12 +833,14 @@ VUES.fiche = (c, { id, brouillon }) => {
 // =====================================================================
 /** Résumé d'une pièce sur une ligne. */
 function resume(type, x) {
+  if (type === 'ceam') return `${x.provisoire ? 'Certificat provisoire' : 'CEAM'} de ${x.nom || '?'} ${x.prenoms || ''}, expire le ${fr(x.expiration)}`;
   if (type === 'ast') return `AST signée par ${x.signataireNom || '?'} ${x.signatairePrenoms || ''}, valable jusqu'au ${fr(x.finValidite)}${x.signee ? '' : ' (NON signée)'}`;
   return `${TYPES_PIECE[x.format] || (x.piece === 'P' ? 'Passeport' : 'Carte d\'identité')} n° ${x.numero || '?'} · ${x.nom} ${x.prenoms || ''} · ${x.nationalite || '?'} · expire le ${fr(x.expiration)}`;
 }
 const LIGNES_COMPARAISON = {
   identite: [['Type', x => x.piece === 'P' ? 'Passeport' : 'Carte d\'identité'], ['N°', x => x.numero], ['Nom', x => x.nom], ['Prénoms', x => x.prenoms], ['Nationalité', x => x.nationalite], ['Expiration', x => fr(x.expiration)]],
   parent: [['Type', x => x.piece === 'P' ? 'Passeport' : 'Carte d\'identité'], ['N°', x => x.numero], ['Nom', x => x.nom], ['Prénoms', x => x.prenoms], ['Nationalité', x => x.nationalite], ['Expiration', x => fr(x.expiration)]],
+  ceam: [['Nom', x => x.nom], ['Prénoms', x => x.prenoms], ['Né(e) le', x => fr(x.naissance)], ['Expiration', x => fr(x.expiration)], ['Type', x => x.provisoire ? 'certificat provisoire' : 'carte']],
   ast: [['Signataire', x => `${x.signataireNom || ''} ${x.signatairePrenoms || ''}`], ['Qualité', x => x.qualite], ['Valable jusqu\'au', x => fr(x.finValidite)], ['Signée', x => x.signee ? 'oui' : 'NON'], ['Saisie le', x => fr((x.valideLe || '').slice(0, 10))]]
 };
 /** Fenêtre de choix entre la pièce retenue (a) et la nouvelle (b) → 'a', 'b' ou null (annuler). */
@@ -731,19 +894,21 @@ function sectionPieces(p, type, titre, sauver, aide) {
     Pi.invalider(p, type, uidPiece, motif.trim() || 'invalidée', base.id);
     sauver(`${SORTES[type]} invalidée (${motif.trim() || 'sans motif'})`);
   };
-  const detail = type === 'ast'
+  const detail = type === 'ceam'
+    ? y => h('table', {}, [['nom', 'Nom'], ['prenoms', 'Prénoms'], ['naissance', 'Né(e) le', 'date'], ['expiration', 'Expire le', 'date']].filter(([k]) => y[k]).map(([k, lib, t]) => h('tr', {}, h('td', { style: 'width:18px' }, pt((y.etats || {})[k])), h('td', {}, lib), h('td', {}, h('b', {}, t ? fr(y[k]) : y[k])))))
+    : type === 'ast'
     ? y => h('div', {}, h('p', {}, `Enfant : ${y.enfantNom || '—'} ${y.enfantPrenoms || ''} · Signataire : ${y.signataireNom || '—'} ${y.signatairePrenoms || ''}${y.qualite ? ' (' + y.qualite + ')' : ''}`),
       h('p', {}, `Valable jusqu'au ${fr(y.finValidite)} · ${y.signee ? 'signée' : 'NON signée'}`),
       y.telephone || y.courriel ? h('p', {}, `Contact du parent : ${[y.telephone, y.courriel].filter(Boolean).join(' · ')}`) : null)
     : y => h('table', {}, CHAMPS_ID.filter(([k]) => y[k]).map(([k, lib, t]) => h('tr', {}, h('td', { style: 'width:18px' }, pt((y.etats || {})[k])), h('td', {}, lib.replace(/ \(.*\)$/, '')), h('td', {}, h('b', {}, t === 'date' ? fr(y[k]) : y[k])))));
-  const vue = type === 'ast' ? 'ast' : 'saisie';
+  const vue = type === 'ast' ? 'ast' : type === 'ceam' ? 'ceam' : 'saisie';
   return h('section', {}, h('h2', {}, titre), aide ? h('p', { class: 'hint' }, aide) : null,
     x ? h('div', {}, liste.length ? h('p', {}, h('b', {}, '★ Pièce retenue')) : null, detail(x),
-      h('p', { class: 'hint' }, `${type === 'ast' ? '' : (TYPES_PIECE[x.format] || '') + ' · '}validée par ${x.validePar} le ${fr((x.valideLe || '').slice(0, 10))}`))
+      h('p', { class: 'hint' }, `${type === 'ast' || type === 'ceam' ? '' : (TYPES_PIECE[x.format] || '') + ' · '}validée par ${x.validePar} le ${fr((x.valideLe || '').slice(0, 10))}`))
       : h('p', { class: 'muted' }, liste.some(y => !y.invalide) ? 'Aucune pièce retenue : choisissez parmi les pièces reçues ci-dessous.' : 'Pas encore reçue.'),
     h('div', { class: 'boutons serres' },
       x ? h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'corriger' }) }, 'Corriger') : null,
-      h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'nouvelle' }) }, x ? (type === 'ast' ? 'Nouvelle AST (refaite)' : 'Autre pièce, à la main') : (type === 'ast' ? 'Saisir l\'AST reçue' : 'Saisir à la main')),
+      h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'nouvelle' }) }, x ? (type === 'ast' ? 'Nouvelle AST (refaite)' : type === 'ceam' ? 'Autre CEAM, à la main' : 'Autre pièce, à la main') : (type === 'ast' ? 'Saisir l\'AST reçue' : 'Saisir à la main')),
       x ? h('button', { class: 'danger', onclick: () => invalider(x.uid, 'cette pièce') }, 'Invalider (perte, vol, erreur)') : null),
     liste.length ? h('details', { open: !x }, h('summary', {}, `Autres pièces reçues (${liste.length})`),
       h('ul', { class: 'liste-bilan' }, liste.map(y => h('li', {}, pt(y.invalide ? 'rouge' : 'gris'), h('div', {},
@@ -774,35 +939,93 @@ VUES.saisie = (c, { id, cible, lu, images, mode = 'nouvelle' }) => {
     } }, 'Valider et enregistrer'))));
 };
 
-VUES.ast = (c, { id, images, mode = 'nouvelle' }) => {
+/**
+ * Saisie de l'AST. `lecture` (facultatif) = résultat de D.lireAst sur la photo :
+ *  - imprimée (remplie en ligne) : champs préremplis d'après la lecture, comparés aux pièces du dossier ;
+ *  - manuscrite : l'écriture n'est pas lue ; champs préremplis d'après les pièces déjà saisies.
+ */
+VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
   const p = structuredClone(base.personnes.get(id));
   const corriger = mode === 'corriger' && p.ast;
+  const enfant = p.identite || {}, par = p.parent || {};
+  const lu = lecture && lecture.imprimee ? lecture.champs : null;
+  const cmp = lu ? D.comparerAst(lu, p.identite, p.parent) : { etats: {}, notes: {} };
+  // valeur proposée : correction > lecture de l'AST imprimée > pièces du dossier
   const a = corriger ? p.ast : {};
-  const enfant = p.identite || {};
-  const par = p.parent || {};
-  const ch = (lib, k, defaut, attrs = {}) => champTexte(lib, { value: a[k] ?? defaut ?? '', ...attrs });
-  const eN = ch('Nom de l\'enfant', 'enfantNom', enfant.nom || p.nom), eP = ch('Prénoms de l\'enfant', 'enfantPrenoms', enfant.prenoms || p.prenom);
-  const sN = ch('Nom du parent signataire', 'signataireNom', par.nom), sP = ch('Prénoms du parent signataire', 'signatairePrenoms', par.prenoms);
-  const qual = h('select', {}, ['', 'mère', 'père', 'tuteur ou tutrice', 'autre titulaire de l\'autorité parentale'].map(q => h('option', { value: q, selected: a.qualite === q }, q || '—')));
-  const tel = ch('Téléphone du parent (contact d\'urgence)', 'telephone', '', { type: 'tel' }), mail = ch('Courriel du parent', 'courriel', '', { type: 'email' });
-  const fin = h('input', { type: 'date', value: a.finValidite || '' });
+  const val0 = (k, depuisPieces) => a[k] ?? (lu && lu[k] ? (cmp.etats[k] === 'vert' && depuisPieces ? depuisPieces : lu[k]) : depuisPieces) ?? '';
+  const qualiteProposee = !a.qualite && par.sexe ? (par.sexe === 'F' ? 'mère' : par.sexe === 'M' ? 'père' : '') : '';
+  const champ = (lib, k, depuisPieces, attrs = {}) => {
+    const i = h('input', { type: 'text', value: val0(k, depuisPieces), ...attrs });
+    const e = cmp.etats[k], n = cmp.notes[k];
+    return { entree: i, bloc: h('div', { class: lu ? 'champ' : '' }, lu ? pt(e || 'orange') : null, h('div', {}, h('label', {}, lib), i, n ? h('div', { class: 'note' }, n) : null)) };
+  };
+  const eN = champ('Nom de l\'enfant', 'enfantNom', enfant.nom || p.nom), eP = champ('Prénoms de l\'enfant', 'enfantPrenoms', enfant.prenoms || p.prenom);
+  const sN = champ('Nom du parent signataire', 'signataireNom', par.nom), sP = champ('Prénoms du parent signataire', 'signatairePrenoms', par.prenoms);
+  const qual = h('select', {}, ['', 'mère', 'père', 'tuteur ou tutrice', 'autre titulaire de l\'autorité parentale'].map(q => h('option', { value: q, selected: (a.qualite || qualiteProposee) === q }, q || '—')));
+  const tel = champ('Téléphone du parent (contact d\'urgence)', 'telephone', '', { type: 'tel' }), mail = champ('Courriel du parent', 'courriel', '', { type: 'email' });
+  const fin = h('input', { type: 'date', value: a.finValidite || (lu && lu.finValidite) || '' });
+  const dsig = h('input', { type: 'date', value: a.dateSignature || (lu && lu.dateSignature) || '' });
   const signee = h('input', { type: 'checkbox', checked: a.signee });
+  const bandeau = lecture && !corriger
+    ? (lecture.imprimee
+      ? h('div', { class: 'bandeau vert' }, `AST remplie en ligne : ${lecture.plausibles} champ(s) clé(s) lus sur ${lecture.total}, comparés aux pièces du dossier. Vérifiez sur l'image, en particulier la date de fin et la case cochée (qualité).`)
+      : h('div', { class: 'bandeau orange' }, 'AST manuscrite : l\'écriture n\'est pas lue (trop incertaine). Les champs sont préremplis d\'après les pièces déjà saisies ; vérifiez sur l\'image et complétez.'))
+    : null;
   ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier')),
     h('h1', {}, `${corriger ? 'Corriger l\'AST' : p.ast ? 'Nouvelle AST (refaite)' : 'AST'} — ${p.nom} ${p.prenom}`), blocImages(images),
-    h('section', {}, h('p', { class: 'hint' }, 'Recopiez depuis le formulaire Cerfa 15646 reçu. Les noms sont comparés avec les pièces d\'identité de l\'enfant et du parent.'),
-      h('div', { class: 'grille' }, eN.bloc, eP.bloc, sN.bloc, sP.bloc, h('div', {}, h('label', {}, 'Qualité du signataire'), qual), tel.bloc, mail.bloc,
-        h('div', {}, h('label', {}, 'Sortie autorisée jusqu\'au'), fin)),
+    h('section', {}, bandeau, h('p', { class: 'hint' }, 'Formulaire Cerfa 15646. Le nom du signataire doit être celui de la pièce du parent jointe ; si les noms de l\'enfant et du parent diffèrent, le livret de famille est exigé.'),
+      h('div', { class: 'grille' }, eN.bloc, eP.bloc, sN.bloc, sP.bloc,
+        h('div', {}, h('label', {}, 'Qualité du signataire (case cochée)'), qual, qualiteProposee && !a.qualite ? h('div', { class: 'note' }, 'proposée d\'après la pièce du parent : vérifiez la case cochée') : null),
+        tel.bloc, mail.bloc,
+        h('div', {}, h('label', {}, 'Sortie autorisée jusqu\'au'), fin), h('div', {}, h('label', {}, 'Date de signature'), dsig)),
       h('label', { class: 'case' }, signee, 'Le formulaire est signé'),
       h('div', { class: 'boutons' }, h('button', { onclick: async () => {
         const val = { enfantNom: eN.entree.value.trim().toUpperCase(), enfantPrenoms: eP.entree.value.trim(), signataireNom: sN.entree.value.trim().toUpperCase(),
           signatairePrenoms: sP.entree.value.trim(), qualite: qual.value, telephone: tel.entree.value.trim(), courriel: mail.entree.value.trim(),
-          finValidite: fin.value, signee: signee.checked };
+          finValidite: fin.value, dateSignature: dsig.value, signee: signee.checked, ...(lu ? { lue: lecture.imprimee ? 'imprimée' : 'manuscrite' } : {}) };
+        if (val.dateSignature && val.finValidite) {
+          const max = new Date(val.dateSignature + 'T00:00:00Z'); max.setUTCFullYear(max.getUTCFullYear() + 1);
+          if (val.finValidite > max.toISOString().slice(0, 10) && !confirm('La durée dépasse un an après la signature, ce que le Cerfa interdit. Enregistrer quand même ?')) return;
+        }
         let quoi;
         if (corriger) { Pi.corriger(p, 'ast', { ...val, ...signature() }); quoi = 'corrigée'; }
         else { quoi = await deposer(p, 'ast', val); if (!quoi) return; }
         const suite = apresDepot(p, 'ast');
         const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `AST ${quoi}`); return true; });
         if (ok) { message(`AST ${quoi}.${suite}`); afficher('fiche', { id }); }
+      } }, 'Valider et enregistrer'))));
+};
+
+/** Saisie ou correction d'une CEAM ; `lecture` = résultat de D.lireCeam sur la photo. */
+VUES.ceam = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
+  const p = structuredClone(base.personnes.get(id));
+  const corriger = mode === 'corriger' && p.ceam;
+  const a = corriger ? p.ceam : (lecture || {});
+  const cmp = D.comparerCeam(a, p.identite);
+  const champ = (lib, k, type = 'text') => {
+    const i = h('input', { type, value: a[k] || '' });
+    const point = pt(lecture || corriger ? cmp.etats[k] : null);
+    i.addEventListener('input', () => { point.className = 'pt ' + (i.value.trim() ? 'vert' : 'rouge'); });
+    return { entree: i, bloc: h('div', { class: 'champ' }, point, h('div', {}, h('label', {}, lib), i, lecture ? h('div', { class: 'note' }, cmp.notes[k]) : null)) };
+  };
+  const nom = champ('Nom (case 3)', 'nom'), prenoms = champ('Prénoms (case 4)', 'prenoms'), naiss = champ('Date de naissance (case 5)', 'naissance', 'date'), exp = champ('Date d\'expiration (case 9)', 'expiration', 'date');
+  const prov = h('input', { type: 'checkbox', checked: a.provisoire });
+  if (!lecture && !corriger && p.identite) { nom.entree.value = p.identite.nom; prenoms.entree.value = (p.identite.prenoms || '').replace(/,/g, ''); naiss.entree.value = p.identite.naissance || ''; }
+  ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier')),
+    h('h1', {}, `${corriger ? 'Corriger la CEAM' : 'CEAM'} — ${p.nom} ${p.prenom}`), blocImages(images),
+    h('section', {}, lecture ? h('div', { class: 'bandeau vert' }, 'Carte lue : nom, prénoms et date de naissance comparés à la pièce d\'identité retenue. Vérifiez sur l\'image.') : null,
+      h('p', { class: 'hint' }, 'Les numéros (sécurité sociale, organisme, carte) ne sont jamais enregistrés.'),
+      h('div', { class: 'grille' }, nom.bloc, prenoms.bloc, naiss.bloc, exp.bloc),
+      h('label', { class: 'case' }, prov, 'Certificat provisoire de remplacement (CPR) au lieu de la carte'),
+      h('div', { class: 'boutons' }, h('button', { onclick: async () => {
+        const val = { nom: nom.entree.value.trim().toUpperCase(), prenoms: prenoms.entree.value.trim(), naissance: naiss.entree.value, expiration: exp.entree.value, provisoire: prov.checked };
+        if (!val.expiration) return message('La date d\'expiration est obligatoire.', true);
+        val.etats = D.comparerCeam(val, p.identite).etats;
+        let quoi;
+        if (corriger) { Pi.corriger(p, 'ceam', { ...val, ...signature() }); quoi = 'corrigée'; }
+        else { quoi = await deposer(p, 'ceam', val); if (!quoi) return; }
+        const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `CEAM ${quoi}`); return true; });
+        if (ok) { message(`CEAM ${quoi}.`); afficher('fiche', { id }); }
       } }, 'Valider et enregistrer'))));
 };
 
@@ -923,6 +1146,16 @@ function carte(piece, zone, eleveFixe) {
       if (parNom.length === 1) valeur = 'a:' + parNom[0].id;
     }
   }
+  // pièce d'un adulte arrivée seule : l'enfant dont l'AST nomme ce parent, sinon un élève du même nom
+  let motifParent = null;
+  if (!valeur && lu && estAdulteNe(lu.champs.naissance.valeur)) {
+    const n = cle(lu.champs.nom.valeur), eleves = voyageurs().filter(p => p.statut === 'eleve');
+    const parAst = eleves.filter(p => [p.ast, ...Pi.autres(p, 'ast')].some(a => a && cle(a.signataireNom) === n));
+    const parNomFamille = eleves.filter(p => cle(p.nom) === n || (p.identite && cle(p.identite.nom) === n));
+    if (parAst.length === 1) { valeur = parAst[0].id; motifParent = `Pièce d'un adulte : ${lu.champs.nom.valeur} est le signataire de l'AST de ${nomComplet(parAst[0])}. Proposée comme pièce de son parent.`; }
+    else if (parNomFamille.length === 1) { valeur = parNomFamille[0].id; motifParent = `Pièce d'un adulte, même nom que ${nomComplet(parNomFamille[0])} : proposée comme pièce de son parent. Vérifiez.`; }
+    else if (parNomFamille.length > 1) motifParent = `Pièce d'un adulte. Élèves du même nom : ${parNomFamille.map(nomComplet).join(', ')}. Choisissez l'enfant concerné.`;
+  }
   const choix = listeVoyageurs(lu, valeur);
 
   if (!lu) {
@@ -936,11 +1169,23 @@ function carte(piece, zone, eleveFixe) {
       }
       suite(r.p);
     };
-    ap(div, h('h3', {}, 'Document sans MRZ'), vign,
-      h('p', { class: 'hint' }, 'Pas de bande MRZ lisible : AST, livret de famille, ou pièce mal cadrée. Indiquez ce que c\'est.'),
+    const lignes = piece.unites.flatMap(u => u.lignes || []);
+    const astLue = D.estAst(lignes) ? D.lireAst(lignes) : null;
+    const ceamLue = !astLue && D.estCeam(lignes) ? D.lireCeam(lignes) : null;
+    if (ceamLue && !eleveFixe && ceamLue.naissance) {
+      const c0 = dossiers().filter(p => (p.identite ? p.identite.naissance : p.naissance) === ceamLue.naissance && (P.proche(p.nom, ceamLue.nom) || (p.identite && P.proche(p.identite.nom, ceamLue.nom))));
+      if (c0.length === 1) choix.value = c0[0].id;
+    }
+    const titre = astLue ? `AST (Cerfa 15646) reconnue — ${astLue.imprimee ? 'remplie en ligne' : 'manuscrite'}` : ceamLue ? 'CEAM reconnue' : 'Document sans MRZ';
+    const boutonAst = eleveFixe
+      ? h('button', { class: astLue || !ceamLue ? '' : 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ast', { id: p.id, images: im, mode: 'nouvelle', lecture: astLue }); }) }, astLue && astLue.imprimee ? 'C\'est l\'AST : vérifier la lecture' : 'C\'est l\'AST : la saisir')
+      : h('button', { class: 'secondaire', onclick: () => message('Les AST se saisissent depuis le dossier de l\'élève (Voyageurs, puis son nom) : le rattachement est ainsi sûr.', true) }, 'C\'est l\'AST');
+    ap(div, h('h3', {}, titre), vign,
+      h('p', { class: 'hint' }, astLue ? (eleveFixe ? 'Les champs lus seront comparés aux pièces du dossier.' : 'Une AST se saisit depuis le dossier de l\'élève.') : ceamLue ? 'Nom, prénoms, date de naissance et expiration lus ; aucun numéro n\'est gardé.' : 'Pas de bande MRZ lisible : AST, CEAM, livret de famille, ou pièce mal cadrée. Indiquez ce que c\'est.'),
       eleveFixe ? null : [h('label', {}, 'Élève concerné'), choix],
       h('div', { class: 'boutons' },
-        h('button', { onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ast', { id: p.id, images: im, mode: 'nouvelle' }); }) }, 'C\'est l\'AST : la saisir'),
+        boutonAst,
+        h('button', { class: ceamLue ? '' : 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ceam', { id: p.id, images: im, mode: 'nouvelle', lecture: ceamLue }); }) }, ceamLue ? 'C\'est la CEAM : vérifier la lecture' : 'C\'est la CEAM'),
         h('button', { class: 'secondaire', onclick: () => pourDossier(async p => {
           const q = structuredClone(base.personnes.get(p.id)); archiver(q, 'livret'); q.livret = { deuxNoms: false, ...signature() };
           const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'livret de famille reçu'); return true; });
@@ -962,10 +1207,11 @@ function carte(piece, zone, eleveFixe) {
     if (!(memeNom && memeNaiss)) {
       if (ref.statut !== 'adulte' && estAdulteNe(lu.champs.naissance.valeur)) suggestion = 'parent';
       else alerte = `Cette pièce ne semble pas être celle de ${ref.nom} ${ref.prenom} (${memeNom ? 'date de naissance différente' : 'nom différent'}).`;
+      if (motifParent) alerte = motifParent;
     } else if (cle(lu.champs.nom.valeur) !== cle(nomRef) || (ref.prenom && !P.proche(premierPrenom(lu.champs.prenoms.valeur), ref.prenom))) {
       alerte = `Orthographe différente de la liste de classe (${ref.nom} ${ref.prenom}) : c'est la pièce qui fait foi.`;
     }
-  } else if (!eleveFixe) alerte = 'Aucun élève correspondant trouvé (même date de naissance, nom proche) : choisissez dans la liste, ou créez un nouvel élève.';
+  } else if (!eleveFixe) alerte = motifParent || 'Aucun élève correspondant trouvé (même date de naissance, nom proche) : choisissez dans la liste, ou créez un nouvel élève.';
   const enregistrer = async quoi => {
     let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
     if (quoi === 'parent' && choix.value.startsWith('__')) return message('Choisissez d\'abord l\'élève dont c\'est le parent.', true);
@@ -1020,12 +1266,18 @@ VUES.reglages = c => {
   // voyage
   if (estAdmin()) {
     const f = formVoyage(v);
-    ap(c, h('section', {}, h('h2', {}, 'Voyage'), f.bloc, h('div', { class: 'boutons serres' }, h('button', { onclick: async () => {
+    const resp = h('select', {}, h('option', { value: '' }, '— à choisir —'), v.comptes.map(k => h('option', { value: k.id, selected: v.responsable === k.id }, `${k.prenom} ${k.nom}`)));
+    const ceam = h('input', { type: 'checkbox', checked: v.ceamExigee !== false });
+    ap(c, h('section', {}, h('h2', {}, 'Voyage'), f.bloc,
+      h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Responsable du voyage'), resp), h('label', { class: 'case', style: 'margin-top:28px' }, ceam, 'CEAM demandée à chaque voyageur')),
+      h('p', { class: 'hint' }, 'Le responsable figurera sur les documents officiels (chef de groupe, contact).'),
+      h('div', { class: 'boutons serres' }, h('button', { onclick: async () => {
       let r; try { r = f.lire(); } catch (e) { return message(e.message, true); }
-      Object.assign(base.voyage, r);
+      Object.assign(base.voyage, r, { responsable: resp.value, ceamExigee: ceam.checked });
       if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) message('Voyage enregistré.');
     } }, 'Enregistrer'))));
   } else ap(c, h('section', {}, h('h2', {}, 'Voyage'), h('p', {}, `${v.etablissement} — du ${fr(v.depart)} au ${fr(v.retour)}`), h('p', { class: 'hint' }, 'Modifiable par un administrateur.')));
+  if (estAdmin()) { ap(c, reglageDocuments(v)); ap(c, reglageEcheances(v)); }
 
   // comptes
   if (estAdmin()) {
@@ -1062,7 +1314,7 @@ VUES.reglages = c => {
   }
 
   // mon compte
-  ap(c, h('section', {}, h('h2', {}, 'Mon compte'), h('p', {}, `Connecté : ${base.id}`),
+  ap(c, h('section', {}, h('h2', {}, 'Mon compte'), h('p', {}, `Connecté : ${base.id}`), reglagePastille(),
     h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: () => afficher('motDePasse', {}) }, 'Changer mon mot de passe'),
       h('button', { class: 'secondaire', onclick: async () => { try { await navigator.clipboard.writeText(lienInvitation()); message('Lien copié.'); } catch { message(lienInvitation()); } } }, 'Copier le lien de l\'appli (avec le relais)'))));
 
@@ -1081,6 +1333,9 @@ VUES.reglages = c => {
         if (!t) return;
         const a = h('a', { href: URL.createObjectURL(new Blob([t], { type: 'application/json' })), download: `voyage-uk-sauvegarde-${new Date().toISOString().slice(0, 10)}.json` });
         document.body.append(a); a.click(); a.remove();
+        base.voyage.derniereSauvegarde = { le: new Date().toISOString(), par: base.id };
+        await agir('Enregistrement…', () => base.enregistrerVoyage());
+        message('Sauvegarde téléchargée : rangez-la sur une clé USB ou un disque personnel.');
       } }, 'Télécharger une sauvegarde') : h('p', { class: 'hint' }, 'Sauvegarde et restauration sont réservées aux administrateurs.'),
       estAdmin() ? h('button', { class: 'secondaire', onclick: () => fichier.click() }, 'Restaurer une sauvegarde…') : null)));
 
@@ -1093,6 +1348,73 @@ VUES.reglages = c => {
       if (r) { message(`${r.supprimes} fichier(s) effacé(s).`); setTimeout(() => location.reload(), 2000); }
     } }, 'Effacer toutes les données'))));
 };
+// ---------- réglages : documents demandés ----------
+async function enregistrerVoyageEt(texte, vue = 'reglages') {
+  if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) { message(texte); afficher(vue); }
+}
+function reglageDocuments(v) {
+  const lignes = v.documents.map(d => {
+    const actif = h('input', { type: 'checkbox', checked: d.actif }), nom = h('input', { type: 'text', value: d.nom });
+    const pour = h('select', {}, [['eleves', 'élèves'], ['adultes', 'adultes'], ['tous', 'tous']].map(([k, t]) => h('option', { value: k, selected: (d.pour || 'eleves') === k }, t)));
+    return { d, actif, nom, pour, tr: h('tr', {}, h('td', {}, actif), h('td', {}, nom), h('td', {}, pour),
+      h('td', {}, h('button', { class: 'petit danger', onclick: () => { if (confirm(`Retirer « ${d.nom} » de la liste ? Les cases déjà cochées dans les dossiers sont gardées.`)) { v.documents = v.documents.filter(x => x !== d); enregistrerVoyageEt('Liste mise à jour.'); } } }, 'Retirer'))) };
+  });
+  const nouveau = h('input', { type: 'text', placeholder: 'ex. Attestation d\'assurance' });
+  return h('section', {}, h('h2', {}, 'Autres documents demandés'),
+    h('p', { class: 'hint' }, 'Simple case « reçu » dans chaque dossier : rien n\'est enregistré du contenu. Seuls les documents cochés « demandé » apparaissent dans les dossiers, le bilan et la relance.'),
+    h('table', {}, h('tr', {}, h('th', {}, 'Demandé'), h('th', {}, 'Document'), h('th', {}, 'Pour'), h('th', {}, '')), lignes.map(l => l.tr)),
+    h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Ajouter un document'), nouveau)),
+    h('div', { class: 'boutons serres' }, h('button', { onclick: () => {
+      lignes.forEach(l => Object.assign(l.d, { actif: l.actif.checked, nom: l.nom.value.trim() || l.d.nom, pour: l.pour.value }));
+      if (nouveau.value.trim()) v.documents.push({ id: 'd' + Date.now().toString(36), nom: nouveau.value.trim(), pour: 'eleves', actif: true });
+      enregistrerVoyageEt('Liste des documents enregistrée.');
+    } }, 'Enregistrer')));
+}
+// ---------- réglages : échéancier ----------
+function reglageEcheances(v) {
+  const lignes = v.echeances.map(e => {
+    const aff = h('input', { type: 'checkbox', checked: e.affichee }), lib = h('input', { type: 'text', value: e.libelle });
+    const jours = h('input', { type: 'text', inputmode: 'numeric', value: e.date ? '' : (e.jours ?? ''), style: 'width:5em', title: 'jours avant le départ' });
+    const date = h('input', { type: 'date', value: e.date || '' });
+    return { e, aff, lib, jours, date, tr: h('tr', {}, h('td', {}, aff), h('td', {}, lib), h('td', {}, jours, ' j avant ou ', date),
+      h('td', {}, h('button', { class: 'petit danger', onclick: () => { v.echeances = v.echeances.filter(x => x !== e); enregistrerVoyageEt('Échéance retirée.'); } }, 'Retirer'))) };
+  });
+  const nouv = h('input', { type: 'text', placeholder: 'ex. Réunion d\'information des familles' }), nj = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'jours avant le départ' }), nd = h('input', { type: 'date' });
+  return h('section', {}, h('h2', {}, 'Échéancier'),
+    h('p', { class: 'hint' }, 'Chaque échéance est fixée en jours avant le départ (elle suit les dates du voyage) ou à une date précise. Seules les échéances cochées s\'affichent sur le tableau de bord : orange à 14 jours, rouge à 3 jours.'),
+    h('table', {}, h('tr', {}, h('th', {}, 'Affichée'), h('th', {}, 'Échéance'), h('th', {}, 'Quand'), h('th', {}, '')), lignes.map(l => l.tr)),
+    h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Nouvelle échéance'), nouv), h('div', {}, h('label', {}, 'Jours avant le départ'), nj), h('div', {}, h('label', {}, 'ou date précise'), nd)),
+    h('div', { class: 'boutons serres' }, h('button', { onclick: () => {
+      for (const l of lignes) {
+        Object.assign(l.e, { affichee: l.aff.checked, libelle: l.lib.value.trim() || l.e.libelle });
+        if (l.date.value) { l.e.date = l.date.value; delete l.e.jours; } else { delete l.e.date; l.e.jours = Math.max(0, parseInt(l.jours.value, 10) || 0); }
+      }
+      if (nouv.value.trim()) v.echeances.push({ id: 'e' + Date.now().toString(36), libelle: nouv.value.trim(), affichee: true, ...(nd.value ? { date: nd.value } : { jours: Math.max(0, parseInt(nj.value, 10) || 0) }) });
+      enregistrerVoyageEt('Échéancier enregistré.');
+    } }, 'Enregistrer')));
+}
+// ---------- réglages : ma pastille ----------
+function reglagePastille() {
+  const k = monCompte();
+  if (!k) return null;
+  const sauver = texte => enregistrerVoyageEt(texte).then(() => majMoi());
+  const fichier = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const img = await createImageBitmap(f, { imageOrientation: 'from-image' }).catch(() => null);
+    if (!img) return message('Image illisible.', true);
+    const cote = Math.min(img.width, img.height), cv = document.createElement('canvas'); cv.width = cv.height = 96;
+    cv.getContext('2d').drawImage(img, (img.width - cote) / 2, (img.height - cote) / 2, cote, cote, 0, 0, 96, 96);
+    k.photo = cv.toDataURL('image/jpeg', 0.8);
+    sauver('Photo enregistrée.');
+  } });
+  return h('div', {}, h('label', {}, 'Ma pastille dans le bandeau'),
+    h('div', { style: 'display:flex;align-items:center;gap:10px;margin:6px 0' }, pastille(k, 48), h('span', { class: 'muted' }, k.photo ? 'photo' : 'initiales')),
+    h('div', { class: 'nuancier' }, COULEURS.map(col => h('button', { class: (k.couleur || couleurDe(k)) === col && !k.photo ? 'choisi' : '', style: `background:${col}`, title: 'Choisir cette couleur', onclick: () => { k.couleur = col; delete k.photo; sauver('Couleur enregistrée.'); } }))),
+    fichier,
+    h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: () => fichier.click() }, 'Importer une photo'),
+      k.photo ? h('button', { class: 'secondaire', onclick: () => { delete k.photo; sauver('Photo retirée.'); } }, 'Revenir aux initiales') : null),
+    h('p', { class: 'hint' }, 'La photo est recadrée et réduite (quelques Ko), puis chiffrée avec les autres données.'));
+}
 function motDePasseProvisoire() {
   const A = 'abcdefghjkmnpqrstuvwxyz23456789';
   const t = crypto.getRandomValues(new Uint8Array(15));

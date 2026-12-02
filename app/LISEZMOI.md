@@ -17,6 +17,17 @@ Ce que fait cette version :
 - **alertes** : double nationalité, pièce hors Union européenne, ETA d'un adulte à refaire après un nouveau passeport ;
 - **documents officiels envoyés** : on note la date de chaque envoi, et l'appli signale tout dossier dont la pièce retenue a changé depuis ;
 - **courrier aux familles (PDF)** : une page par élève avec la pièce à emporter et la liste des autres pièces reçues ; texte modifiable dans l'appli ;
+- **AST lue depuis le dossier de l'élève** : remplie en ligne, elle est lue et comparée aux pièces (enfant, parent signataire) ; manuscrite, elle est reconnue comme telle et le formulaire est prérempli d'après les pièces déjà saisies ;
+- **CEAM** lue par photo (nom, prénoms, date de naissance, expiration, comparés à la pièce d'identité) ou saisie à la main ; aucun numéro n'est gardé ;
+- **pièce d'un parent arrivée seule** : l'appli propose l'enfant dont l'AST nomme ce parent, à défaut un élève du même nom ;
+- **autres documents demandés** (fiche sanitaire, droit à l'image…) : liste réglable, simple case « reçu » ;
+- **échéancier** réglable sur le tableau de bord (jours avant le départ ou date fixe, alertes orange puis rouge) ;
+- **courrier de relance** aux familles (PDF) : la liste de ce qui manque, formulée pour les familles ;
+- **responsable du voyage**, **pastille** de l'utilisateur dans le bandeau (initiales et couleur, ou photo) ;
+- **rappel de sauvegarde** aux administrateurs après 7 jours sans sauvegarde ;
+- **rester connecté 8 h** sur un appareil personnel (le mot de passe est redemandé pour créer ou réinitialiser un compte) ;
+- **suppression définitive** d'un dossier, réservée aux administrateurs, nom à retaper ;
+- **mode démonstration** : bouton sur l'écran de connexion, voyage fictif complet dans le navigateur, rien n'est envoyé ; bandeau à rayures, couleur violette, onglet « [DÉMO] », filigrane sur les PDF ;
 - tableau de bord des pièces manquantes ;
 - sauvegarde chiffrée, restauration, effacement de fin de voyage.
 
@@ -82,6 +93,7 @@ Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simu
 - conflit entre deux profs sur le même dossier ;
 - dépôt en lot d'un PDF de 5 photocopies, chacune attribuée au bon élève ;
 - CNI puis passeport du même élève (passeport proposé), même CNI photographiée deux fois, AST refaite, pièces des deux parents (bascule sur le signataire), pièce volée, envoi noté puis pièce changée, courrier PDF ;
+- AST remplie en ligne lue (6 champs sur 6) et AST manuscrite reconnue ; CEAM lue ; suppression définitive ; pastille ; rester connecté (reprise, mot de passe redemandé, oubli à la déconnexion) ; mode démonstration sans aucune requête hors du site ;
 - sauvegarde.
 
 Aucun nom ni mot de passe ne se retrouve en clair dans ce que stocke le relais.

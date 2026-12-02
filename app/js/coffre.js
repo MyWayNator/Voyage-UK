@@ -72,7 +72,16 @@ const MESSAGES = {
 };
 
 /** Appel du relais : POST en text/plain (pas de requête préalable CORS). */
+let relaisLocal = null;
+/** Mode démonstration : les appels vont à un relais en mémoire, jamais sur le réseau. */
+export function utiliserRelaisLocal(r) { relaisLocal = r; }
 export async function appeler(url, corps) {
+  if (url === 'demo:') {
+    if (!relaisLocal) throw new ErreurRelais('reseau', 'relais de démonstration absent');
+    const r = await relaisLocal.appeler(JSON.parse(JSON.stringify(corps)));
+    if (!r.ok) throw new ErreurRelais(r.erreur, r);
+    return r;
+  }
   let rep;
   try {
     rep = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corps), redirect: 'follow' });

@@ -3,7 +3,7 @@
 // Seule la pièce retenue compte pour les contrôles et les documents officiels. Rien n'est effacé.
 import { cle, validiteVoyageur, validiteParent } from './regles.js';
 
-export const SORTES = { identite: 'pièce d\'identité', ast: 'AST', parent: 'pièce du parent' };
+export const SORTES = { identite: 'pièce d\'identité', ast: 'AST', parent: 'pièce du parent', ceam: 'CEAM' };
 const num = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
 const maintenant = () => new Date().toISOString();
@@ -14,7 +14,7 @@ export const utilisables = (p, type) => [p[type], ...autres(p, type)].filter(x =
 
 /** Même pièce photographiée deux fois : même numéro (sans objet pour une AST). */
 export function memePiece(type, a, b) {
-  if (type === 'ast' || !a || !b) return false;
+  if (type === 'ast' || type === 'ceam' || !a || !b) return false;
   return !!num(a.numero) && num(a.numero) === num(b.numero);
 }
 
@@ -25,6 +25,12 @@ export function recommander(type, a, b, p, v) {
     const va = validiteVoyageur(a.expiration, v).etat !== 'rouge', vb = validiteVoyageur(b.expiration, v).etat !== 'rouge';
     if (va !== vb) return { choix: va ? 'a' : 'b', raison: 'seule pièce valable pendant tout le voyage' };
     if ((a.piece === 'P') !== (b.piece === 'P')) return { choix: a.piece === 'P' ? 'a' : 'b', raison: 'passeport prioritaire (document le moins discuté à la frontière)' };
+    if (a.expiration !== b.expiration) return { choix: (a.expiration || '') > (b.expiration || '') ? 'a' : 'b', raison: 'expire le plus tard' };
+    return { choix: 'b', raison: 'la plus récente' };
+  }
+  if (type === 'ceam') {
+    const va = (a.expiration || '') >= v.retour, vb = (b.expiration || '') >= v.retour;
+    if (va !== vb) return { choix: va ? 'a' : 'b', raison: 'seule carte valable jusqu\'au retour' };
     if (a.expiration !== b.expiration) return { choix: (a.expiration || '') > (b.expiration || '') ? 'a' : 'b', raison: 'expire le plus tard' };
     return { choix: 'b', raison: 'la plus récente' };
   }

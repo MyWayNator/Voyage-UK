@@ -19,15 +19,33 @@ Nous vous prions d'agréer, Madame, Monsieur, l'expression de nos salutations di
 };
 export const CHAMPS_MODELE = '{prenom} {nom} {classe} {depart} {retour} {etablissement} {piece}';
 
+export const RELANCE_DEFAUT = {
+  titre: 'Voyage scolaire au Royaume-Uni : documents à fournir',
+  corps: `Madame, Monsieur,
+
+Votre enfant {prenom} {nom}, élève de {classe}, est inscrit au voyage scolaire au Royaume-Uni organisé du {depart} au {retour}.
+
+Pour que son dossier soit complet, il nous manque à ce jour :
+
+{manque}
+
+Nous vous remercions de bien vouloir nous transmettre ces documents dans les meilleurs délais, par l'intermédiaire de votre enfant. Sans ces pièces, nous ne pourrons pas inscrire votre enfant sur les listes transmises aux autorités britanniques et à la compagnie de transport.
+
+Nous restons à votre disposition pour toute question et vous prions d'agréer, Madame, Monsieur, l'expression de nos salutations distinguées.`,
+  signature: 'Les professeurs organisateurs du voyage'
+};
+export const CHAMPS_RELANCE = '{prenom} {nom} {classe} {depart} {retour} {etablissement} {manque}';
+
 const PAYS = { FRA: 'France', BEL: 'Belgique', DEU: 'Allemagne', D: 'Allemagne', ESP: 'Espagne', ITA: 'Italie', PRT: 'Portugal', NLD: 'Pays-Bas', LUX: 'Luxembourg', CHE: 'Suisse', GBR: 'Royaume-Uni',
   DZA: 'Algérie', MAR: 'Maroc', TUN: 'Tunisie', TUR: 'Turquie', SEN: 'Sénégal', MLI: 'Mali', CIV: 'Côte d\'Ivoire', ROU: 'Roumanie', POL: 'Pologne' };
 const pays = c => PAYS[c] ? `${PAYS[c]} (${c})` : (c || '—');
 const typePiece = x => x.piece === 'P' ? 'Passeport' : 'Carte nationale d\'identité';
 
 let lib = null;
-export async function fabriquer(eleves, voyage, modele) {
+/** eleves : dossiers (avec autresValables pour le courrier de pièce, manque pour la relance). options.filigrane : texte en travers de chaque page. */
+export async function fabriquer(eleves, voyage, modele, options = {}) {
   if (!lib) lib = await import(new URL('../lib/pdf-lib.esm.min.js', import.meta.url).href);
-  const { PDFDocument, StandardFonts, rgb } = lib;
+  const { PDFDocument, StandardFonts, rgb, degrees } = lib;
   const pdf = await PDFDocument.create();
   pdf.setTitle('Courrier aux familles — pièce à emporter');
   const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -61,9 +79,14 @@ export async function fabriquer(eleves, voyage, modele) {
     y -= 24;
     ecrire(modele.titre, { police: B, taille: 13 });
     y -= 10;
-    const x = e.identite;
+    const x = e.identite || { nom: e.nom, prenoms: e.prenom };
     const valeurs = { prenom: premierPrenom(x.prenoms) || e.prenom, nom: x.nom, classe: e.classe || '—', depart: fr(voyage.depart), retour: fr(voyage.retour), etablissement: voyage.etablissement || '' };
     for (const bloc of modele.corps.split(/\n\s*\n/)) {
+      if (bloc.trim() === '{manque}') {
+        for (const m of e.manque || []) ecrire(`–  ${m}`, { x: M + 14, largeur: L - 14, police: B });
+        y -= 7;
+        continue;
+      }
       if (bloc.trim() === '{piece}') {
         // encadré : la pièce à emporter
         const lignes = [['Élève', `${x.nom} ${x.prenoms || ''}`], ['Né(e) le', fr(x.naissance)], ['Pièce à emporter', typePiece(x)], ['Numéro', x.numero || '—'],
@@ -92,6 +115,10 @@ export async function fabriquer(eleves, voyage, modele) {
     const s = sur(R, modele.signature);
     for (const l of couper(s, R, 10.5, L / 2)) { page.drawText(l, { x: W - M - R.widthOfTextAtSize(l, 10.5), y: y - 10.5, size: 10.5, font: R }); y -= 14.5; }
     page.drawText(sur(R, 'Document établi à partir des pièces remises à l\'établissement. À conserver jusqu\'au retour du voyage.'), { x: M, y: 40, size: 8, font: R, color: rgb(0.35, 0.35, 0.35) });
+    if (options.filigrane) {
+      const t = sur(B, options.filigrane), taille = 64, l = B.widthOfTextAtSize(t, taille);
+      page.drawText(t, { x: W / 2 - (l / 2) * Math.cos(Math.PI / 5), y: H / 2 - (l / 2) * Math.sin(Math.PI / 5), size: taille, font: B, color: rgb(0.85, 0.1, 0.1), opacity: 0.22, rotate: degrees(36) });
+    }
   }
   return pdf.save();
 }

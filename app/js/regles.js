@@ -60,7 +60,7 @@ export function bilan(p, v) {
   }
   // documents officiels déjà envoyés : la pièce retenue a changé depuis
   if (v.envoiLe && p.pieceModifieeLe && p.pieceModifieeLe > v.envoiLe) {
-    add('envoi', 'Documents officiels', 'orange', `pièce modifiée après l'envoi du ${fr(v.envoiLe.slice(0, 10))} : envoyer une mise à jour (Home Office, Irish Ferries)`);
+    add('envoi', 'Documents officiels', 'orange', `pièce ajoutée ou modifiée après l'envoi du ${fr(v.envoiLe.slice(0, 10))} : envoyer une mise à jour (Home Office, Irish Ferries)`);
   }
   if (p.statut === 'eleve') {
     // autorisation de sortie du territoire
@@ -103,6 +103,26 @@ export function bilan(p, v) {
       add('eta', 'ETA (autorisation britannique)', ok && !autrePiece ? 'vert' : 'rouge',
         !ok ? 'à obtenir en ligne' : autrePiece ? `à refaire : obtenue pour la pièce n° ${p.eta.numeroPiece}, la pièce retenue est le n° ${id.numero}` : 'obtenue');
     }
+  }
+  // CEAM (tous les voyageurs, sauf si l'établissement ne la demande pas)
+  if (v.ceamExigee !== false) {
+    const c = p.ceam;
+    if (!c) add('ceam', 'CEAM', 'rouge', 'à fournir');
+    else {
+      const etats = [], notes = [];
+      if (!c.expiration) { etats.push('rouge'); notes.push('date d\'expiration à saisir'); }
+      else if (c.expiration < v.retour) { etats.push('rouge'); notes.push(`expire le ${fr(c.expiration)}, avant le retour`); }
+      else notes.push(`valable jusqu'au ${fr(c.expiration)}`);
+      if (c.provisoire) notes.push('certificat provisoire de remplacement');
+      const doute = Object.entries(c.etats || {}).filter(([k, e]) => e === 'orange' && k !== 'expiration').length;
+      if (doute) { etats.push('orange'); notes.push('nom ou date de naissance différents de la pièce d\'identité'); }
+      add('ceam', 'CEAM', pire(etats), notes.join(' ; '));
+    }
+  }
+  // autres documents demandés par l'établissement (simple case « reçu »)
+  for (const d of (v.documents || []).filter(d => d.actif && (d.pour === 'tous' || (d.pour || 'eleves') === (p.statut === 'eleve' ? 'eleves' : 'adultes')))) {
+    const r = (p.docs || {})[d.id];
+    add('doc-' + d.id, d.nom, r ? 'vert' : 'rouge', r ? `reçu le ${fr(r.le.slice(0, 10))}` : 'à fournir');
   }
   for (const r of p.aRefaire || []) add('refaire', 'À refaire', 'rouge', r.motif);
   return { items, etat: pire(items.map(i => i.etat)) };

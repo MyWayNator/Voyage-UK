@@ -9,7 +9,24 @@ export const VOYAGE_DEFAUT = {
   etablissement: '', ville: '',
   depart: '2027-03-21', retour: '2027-03-27',
   margeMois: 3,
-  comptes: []        // { id, nom, prenom, role }
+  comptes: [],       // { id, nom, prenom, role, couleur?, photo? }
+  responsable: '',   // identifiant du compte responsable du voyage
+  ceamExigee: true,
+  // autres documents demandés (simple case « reçu ») ; pour : 'eleves' | 'adultes' | 'tous'
+  documents: [
+    { id: 'sanitaire', nom: 'Fiche sanitaire de liaison', pour: 'eleves', actif: false },
+    { id: 'image', nom: 'Autorisation de droit à l\'image', pour: 'eleves', actif: false },
+    { id: 'reglement', nom: 'Règlement du voyage signé', pour: 'eleves', actif: false }
+  ],
+  // échéancier : date fixe, ou nombre de jours avant le départ
+  echeances: [
+    { id: 'collecte', libelle: 'Fin de la collecte des documents', jours: 45, affichee: true },
+    { id: 'eta', libelle: 'ETA des profs obtenues', jours: 21, affichee: true },
+    { id: 'courrier', libelle: 'Courrier « pièce à emporter » aux familles', jours: 30, affichee: false },
+    { id: 'homeoffice', libelle: 'Formulaire Home Office envoyé', jours: 14, affichee: false },
+    { id: 'irish', libelle: 'Liste des passagers Irish Ferries envoyée', jours: 7, affichee: true }
+  ],
+  derniereSauvegarde: null
 };
 
 export class Base {
@@ -60,11 +77,27 @@ export class Base {
     for (const f of fichiers) {
       this.versions[f.nom] = f.version;
       try {
-        if (f.nom === 'voyage') this.voyage = { ...VOYAGE_DEFAUT, ...await C.dechiffrer(this.cle, f.nom, f.contenu) };
+        if (f.nom === 'cle-' + this.id) this.maCle = JSON.parse(f.contenu);
+        else if (f.nom === 'voyage') this.voyage = { ...VOYAGE_DEFAUT, ...await C.dechiffrer(this.cle, f.nom, f.contenu) };
         else if (f.nom === 'annuaire') this.annuaire = await C.dechiffrer(this.cle, f.nom, f.contenu);
         else if (f.nom.startsWith('p-')) { const p = await C.dechiffrer(this.cle, f.nom, f.contenu); this.personnes.set(p.id, p); }
       } catch (e) { this.illisibles.push(f.nom); }
     }
+  }
+
+  /** Reprise d'une session mémorisée sur cet appareil (clé non exportable). */
+  async reprendre(s) {
+    this.id = s.id; this.jeton = s.jeton; this.cle = s.cle; this.cleFigee = true;
+    await this.recharger();
+  }
+  /** Clé du voyage exportable (pour préparer l'accès d'un collègue) : redemande le mot de passe si la session a été reprise. */
+  async cleExportable() {
+    if (!this.cleFigee) return this.cle;
+    const mdp = this.demanderMotDePasse && await this.demanderMotDePasse();
+    if (!mdp) throw new Error('Action annulée : votre mot de passe est nécessaire.');
+    if (!this.maCle) await this.recharger();
+    try { return await C.deballer(this.maCle, mdp, this.id); }
+    catch { throw new Error('Mot de passe incorrect.'); }
   }
 
   async recharger() {
@@ -138,8 +171,9 @@ export class Base {
 
   // ---------- comptes ----------
   async definirAcces(cible, mdpProvisoire, role) {
+    const cle = await this.cleExportable();
     const jetonCible = await C.jeton(cible, mdpProvisoire);
-    const fiche = await C.emballer(this.cle, mdpProvisoire, cible, true);
+    const fiche = await C.emballer(cle, mdpProvisoire, cible, true);
     // la clé d'abord : si l'accès échoue ensuite, la clé seule ne sert à rien.
     // Le relais ne montre pas aux autres la clé d'un prof : l'ancienne (réinitialisation) est d'abord supprimée.
     await this.appel('supprimer', { nom: 'cle-' + cible });
@@ -170,8 +204,9 @@ export class Base {
   /** Changement de son propre mot de passe (en 3 temps, sans risque de se bloquer). */
   async changerMotDePasse(ancien, nouveau) {
     const nom = 'cle-' + this.id;
-    const avant = await C.emballer(this.cle, ancien, this.id, false);
-    const apres = await C.emballer(this.cle, nouveau, this.id, false);
+    const cle = this.cleFigee ? await C.deballer(this.maCle, ancien, this.id) : this.cle;
+    const avant = await C.emballer(cle, ancien, this.id, false);
+    const apres = await C.emballer(cle, nouveau, this.id, false);
     // 1. la clé s'ouvre avec les deux mots de passe
     await this.ecrire([{ nom, contenu: JSON.stringify({ ...apres, precedent: avant }) }]);
     // 2. le relais reconnaît le nouveau mot de passe
