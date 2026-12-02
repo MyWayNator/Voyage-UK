@@ -1,0 +1,65 @@
+# Voyage UK — appli de collecte (version 1)
+
+Adresse : https://mywaynator.github.io/Voyage-UK/app/
+
+Ce que fait cette version :
+- comptes des profs (administrateurs et profs), avec un mot de passe provisoire à changer à la première connexion ;
+- données chiffrées sur l'appareil avant tout envoi : le relais Google ne stocke que des fichiers illisibles ;
+- import de la liste Pronote (Nom, Prénom, Né(e) le, Sexe, Classe), sans doublon ;
+- dossier de chaque élève et de chaque adulte : pièce d'identité, AST, pièce du parent signataire, livret de famille, ETA des adultes, documents à refaire, notes, historique ;
+- dépôt par élève (photo ou import) et dépôt en lot (PDF de photocopies), avec lecture de la MRZ et du texte imprimé ;
+- contrôles : validité jusqu'au retour, pièce du parent (française périmée de moins de 5 ans : orange), concordance des noms, livret exigé si le parent ne porte pas exactement le nom de l'enfant ;
+- tableau de bord des pièces manquantes ;
+- sauvegarde chiffrée, restauration, effacement de fin de voyage.
+
+Rien n'est validé automatiquement : chaque pièce lue est vérifiée puis validée par un prof. Les photos ne sont jamais enregistrées.
+
+## Mise en service (une seule fois, par l'administrateur 1)
+
+### 1. Préparer son compte
+1. Ouvrir l'appli, cliquer « préparer le premier compte administrateur ».
+2. Choisir un identifiant (ex. `jdupont`) et un mot de passe de 12 caractères au moins.
+3. Copier le bloc `PREMIER_ADMIN` affiché. Il ne contient qu'une empreinte : le mot de passe n'apparaît nulle part.
+
+### 2. Créer le relais Google (compte personnel)
+1. Sur https://script.google.com : « Nouveau projet », nommé par exemple « Relais Voyage-UK ».
+2. Remplacer tout le contenu de `Code.gs` par celui du fichier `app/relais/Code.gs` de ce dépôt.
+3. Remplacer les deux lignes `COLLER_ICI_…` par le bloc copié à l'étape 1. Enregistrer.
+4. Choisir la fonction `installer` dans la liste, cliquer « Exécuter », accepter les autorisations (accès à Drive). Un dossier « Voyage-UK (données chiffrées) » est créé dans le Drive.
+5. « Déployer » → « Nouveau déploiement » → type « Application Web » : exécuter en tant que « Moi », accès « Tout le monde ». Copier l'adresse qui finit par `/exec`.
+
+L'accès « Tout le monde » est nécessaire pour que l'appli puisse joindre le relais ; le relais refuse toute demande sans jeton valide.
+
+### 3. Première connexion
+1. Dans l'appli : coller l'adresse du relais, saisir l'identifiant et le mot de passe.
+2. L'écran « Créer le voyage » s'ouvre : nom, établissement, dates. La clé de chiffrement du voyage est créée sur l'appareil.
+3. Réglages → « Ajouter un compte » pour l'administratrice 2 (`mdurand`, rôle Administrateur) puis pour les collègues. L'appli affiche un lien, l'identifiant et un mot de passe provisoire à transmettre de vive voix ou par un canal sûr.
+
+### Mise à jour du script du relais
+Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `PREMIER_ADMIN`, puis « Déployer » → « Gérer les déploiements » → modifier → « Nouvelle version ». L'adresse ne change pas.
+
+## Transférer vers un autre compte Google
+1. Réglages → « Télécharger une sauvegarde » (fichier chiffré).
+2. Sur le nouveau compte : refaire l'étape 2 avec le même bloc `PREMIER_ADMIN` (même identifiant, même mot de passe qu'au moment de la sauvegarde).
+3. Se connecter au nouveau relais : à l'écran « Créer le voyage », choisir « Restaurer une sauvegarde ».
+4. Recréer l'accès des collègues (Réglages → « Nouveau mot de passe » pour chacun), et leur donner le nouveau lien.
+
+## Sécurité, en bref
+- Mot de passe → jeton de connexion (PBKDF2, 300 000 tours) dont le relais ne garde que l'empreinte (SHA-256).
+- Mot de passe → clé personnelle (PBKDF2, 600 000 tours, sel propre) qui ouvre la clé du voyage (AES-256-GCM).
+- Chaque dossier est chiffré avec la clé du voyage ; le nom du fichier est lié au chiffré.
+- Un mot de passe oublié ne se récupère pas : un administrateur en donne un nouveau, provisoire.
+- Déconnexion automatique après 30 minutes d'inactivité.
+- Retirer un collègue supprime son accès au relais et sa clé. Il ne peut plus rien lire ni écrire.
+
+## Tests
+Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simulé, et l'appli dans Chromium (ordinateur et format téléphone). Le parcours testé :
+- préparation de l'admin, création du voyage ;
+- import Pronote, réimport sans doublon ;
+- lecture d'une CNI, AST, pièce du parent, livret ;
+- création du compte de l'admin 2 et changement de son mot de passe provisoire ;
+- conflit entre deux profs sur le même dossier ;
+- dépôt en lot d'un PDF de 5 photocopies, chacune attribuée au bon élève ;
+- sauvegarde.
+
+Aucun nom ni mot de passe ne se retrouve en clair dans ce que stocke le relais.

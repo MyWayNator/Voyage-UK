@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Voyage UK — collecte</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="barre" class="hidden">
+  <div class="titre">Voyage UK</div>
+  <nav>
+    <button data-vue="tableau">Tableau de bord</button>
+    <button data-vue="voyageurs">Voyageurs</button>
+    <button data-vue="lot">Dépôt en lot</button>
+    <button data-vue="reglages">Réglages</button>
+  </nav>
+  <div class="moi"><span id="moi"></span>
+    <button id="btnActualiser" class="petit secondaire" title="Recharger les données partagées">Actualiser</button>
+    <button id="btnQuitter" class="petit secondaire">Se déconnecter</button></div>
+</header>
+<main id="contenu"></main>
+<div id="message" class="hidden" role="status"></div>
+<div id="attente" class="hidden"><div><span id="attenteTexte">Patientez…</span><progress id="attenteBarre" class="hidden" max="1" value="0"></progress></div></div>
+
+<input id="entreePhoto" type="file" accept="image/*" capture="environment" hidden>
+<input id="entreeFichiers" type="file" accept="image/*,application/pdf" multiple hidden>
+
+<script src="moteur/fastmrz.js"></script>
+<script src="moteur/ppocr.js"></script>
+<script src="moteur/rapprochement.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

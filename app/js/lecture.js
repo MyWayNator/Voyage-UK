@@ -1,0 +1,223 @@
+// Lecture des pièces : MRZ (fastmrz), texte imprimé (PP-OCR), rapprochement — repris de test-lecture-v4.
+// Les moteurs sont chargés au premier document puis restent en cache du navigateur.
+// Les images ne quittent jamais l'appareil et ne sont pas conservées.
+/* global FastMRZ, PPOCR, Rapprochement, ort */
+
+const LIB2 = new URL('../test-lecture-v2/lib/', location.href).href;
+const LIB3 = new URL('../test-lecture-v3/lib/', location.href).href;
+let moteur = null, pdfjs = null;
+
+function chargerScript(url) {
+  return new Promise((ok, ko) => {
+    const s = document.createElement('script');
+    s.src = url; s.async = true; s.onload = ok; s.onerror = () => ko(new Error('chargement impossible : ' + url));
+    document.head.appendChild(s);
+  });
+}
+
+export async function preparerMoteur(etat = () => {}) {
+  if (moteur) return moteur;
+  etat('Chargement du moteur d\'image (~10 Mo, une seule fois)…');
+  await chargerScript(LIB2 + 'opencv.js');
+  // cv est « thenable » : on le renvoie emballé pour que la promesse ne l'adopte pas.
+  const { cv } = await new Promise(ok => {
+    const pret = () => { try { new window.cv.Mat().delete(); return true; } catch (e) { return false; } };
+    if (pret()) return ok({ cv: window.cv });
+    const t = setInterval(() => { if (pret()) { clearInterval(t); ok({ cv: window.cv }); } }, 100);
+  });
+  etat('Chargement du moteur de calcul (~11 Mo)…');
+  await chargerScript(LIB2 + 'ort.wasm.min.js');
+  ort.env.wasm.wasmPaths = LIB2;
+  ort.env.wasm.numThreads = 1;
+  const session = async url => ort.InferenceSession.create(new Uint8Array(await (await fetch(url)).arrayBuffer()), { executionProviders: ['wasm'] });
+  etat('Chargement des modèles de lecture (~9 Mo)…');
+  const [sMrz, sDet, sRec, dico] = await Promise.all([
+    session(LIB2 + 'mrz_rec.onnx'), session(LIB3 + 'ppocr_det.onnx'), session(LIB3 + 'ppocr_rec.onnx'),
+    fetch(LIB3 + 'ppocr_dict.txt').then(r => r.text())
+  ]);
+  moteur = { cv, mrz: new FastMRZ.FastMRZ(cv, ort, sMrz), ocr: new PPOCR(cv, ort, sDet, sRec, dico) };
+  return moteur;
+}
+
+// ---------- images ----------
+function versCanvas(img, maxCote = 2400) {
+  const w = img.width || img.videoWidth, h = img.height || img.videoHeight;
+  const k = Math.min(1, maxCote / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.round(w * k); c.height = Math.round(h * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+async function image(f) {
+  try { return await createImageBitmap(f, { imageOrientation: 'from-image' }); }
+  catch { return new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error('image illisible : ' + f.name)); i.src = URL.createObjectURL(f); }); }
+}
+async function pagesPdf(fichier, etat) {
+  if (!pdfjs) { pdfjs = await import(LIB3 + 'pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = LIB3 + 'pdf.worker.min.mjs'; }
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await fichier.arrayBuffer()) }).promise;
+  const out = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    etat(`PDF « ${fichier.name} » : page ${i} sur ${doc.numPages}…`);
+    const page = await doc.getPage(i);
+    const v0 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: 2400 / Math.max(v0.width, v0.height) });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, viewport: vp }).promise;
+    out.push({ canvas: c, source: 'PDF', libelle: `${fichier.name}, page ${i}` });
+  }
+  return out;
+}
+/** Fichiers (photos, PDF) → unités à analyser (une par photo ou par page). */
+export async function unitesDepuis(fichiers, source, etat = () => {}) {
+  const out = [];
+  for (const f of fichiers) {
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) out.push(...await pagesPdf(f, etat));
+    else out.push({ canvas: versCanvas(await image(f)), source, libelle: source === 'appareil photo' ? 'photo' : f.name });
+  }
+  return out;
+}
+
+// ---------- analyse ----------
+function quartsPourRedresser(r) {
+  const q = r.quads[0];
+  const [a, b] = r.retourne ? [q[2], q[3]] : [q[0], q[1]];
+  const angle = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+  return ((4 - Math.round(angle / 90)) % 4 + 4) % 4;
+}
+function tourner(canvas, quarts) {
+  if (!quarts) return canvas;
+  const c = document.createElement('canvas');
+  const impair = quarts % 2 === 1;
+  c.width = impair ? canvas.height : canvas.width; c.height = impair ? canvas.width : canvas.height;
+  const g = c.getContext('2d');
+  g.translate(c.width / 2, c.height / 2); g.rotate(quarts * Math.PI / 2);
+  g.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+  return c;
+}
+const qualite = lignes => lignes.reduce((t, l) => t + l.score * l.texte.replace(/\s/g, '').length, 0);
+async function lireTexte(canvas) {
+  const { cv, ocr } = moteur;
+  const rgba = cv.imread(canvas), bgr = new cv.Mat();
+  cv.cvtColor(rgba, bgr, cv.COLOR_RGBA2BGR); rgba.delete();
+  try { return await ocr.lire(bgr); } finally { bgr.delete(); }
+}
+export async function analyser(u, etat = () => {}) {
+  const { cv, mrz } = await preparerMoteur(etat);
+  etat(`${u.libelle} : recherche de la MRZ…`);
+  {
+    const rgba = cv.imread(u.canvas), gris = new cv.Mat();
+    cv.cvtColor(rgba, gris, cv.COLOR_RGBA2GRAY); rgba.delete();
+    try { u.mrz = await mrz.lire(gris); } finally { gris.delete(); }
+  }
+  etat(`${u.libelle} : lecture du texte imprimé…`);
+  const original = u.canvas;
+  if (u.mrz) {
+    u.quarts = quartsPourRedresser(u.mrz);
+    u.canvas = tourner(original, u.quarts);
+    u.lignes = await lireTexte(u.canvas);
+  } else {
+    let lignes = await lireTexte(original), quarts = 0;
+    const verticales = lignes.filter(l => {
+      const xs = l.boite.map(p => p[0]), ys = l.boite.map(p => p[1]);
+      return (Math.max(...ys) - Math.min(...ys)) > 1.5 * (Math.max(...xs) - Math.min(...xs));
+    }).length;
+    const scoreMoyen = lignes.length ? lignes.reduce((t, l) => t + l.score, 0) / lignes.length : 0;
+    const essais = verticales > lignes.length / 2 ? [1, 3] : (scoreMoyen < 0.8 || lignes.length < 3 ? [2] : []);
+    for (const q of essais) {
+      etat(`${u.libelle} : recherche du sens du document…`);
+      const l = await lireTexte(tourner(original, q));
+      if (qualite(l) > qualite(lignes)) { lignes = l; quarts = q; }
+    }
+    u.quarts = quarts;
+    u.canvas = tourner(original, quarts);
+    u.lignes = lignes;
+  }
+  u.lignes.forEach(l => { l.unite = u; });
+  return u;
+}
+
+// ---------- regroupement des faces en pièces ----------
+function preuves(u, mrz) {
+  if (mrz.type === 'TD3') return -1;
+  const texte = Rapprochement.cle(u.lignes.map(l => l.texte).join(' '));
+  const alnum = u.lignes.map(l => l.texte).join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const dates = u.lignes.flatMap(l => Rapprochement.datesDe(l.texte).map(d => d.iso));
+  let score = 0;
+  if (mrz.champs.numero && mrz.champs.numero.length >= 6 && alnum.includes(mrz.champs.numero)) score += 5;
+  const nom = Rapprochement.cle(mrz.champs.nom);
+  if (nom.length >= 3 && texte.includes(nom)) score += 3;
+  if (mrz.champs.naissance && dates.includes(mrz.champs.naissance)) score += 2;
+  if (mrz.type === 'FRCNI' && mrz.champs.delivrance && dates.some(d => d.slice(0, 7) === mrz.champs.delivrance)) score += 3;
+  return score;
+}
+/** Regroupe les faces (recto, verso) en pièces, sans dépendre de l'ordre. Les faces sans MRZ qu'aucune preuve ne rattache restent seules. */
+export function regrouper(unites) {
+  const pieces = [];
+  unites.forEach((u, i) => { if (u.mrz) pieces.push({ unites: [u], mrz: u.mrz, indices: [i], douteuse: false }); });
+  unites.forEach((u, i) => {
+    if (u.mrz) return;
+    if (u.seule) { pieces.push({ unites: [u], mrz: null, indices: [i] }); return; }
+    const distance = p => Math.min(...p.indices.map(j => Math.abs(j - i)));
+    const classes = pieces.filter(p => p.mrz).map(p => ({ p, s: preuves(u, p.mrz) })).filter(x => x.s >= 0)
+      .sort((x, y) => y.s - x.s || (x.p.unites.length - y.p.unites.length) || distance(x.p) - distance(y.p));
+    const choix = classes[0];
+    // une face sans preuve n'est rattachée que si c'est sans doute le verso (pièce juste avant, encore seule)
+    if (!choix || (choix.s === 0 && !(choix.p.unites.length === 1 && distance(choix.p) === 1 && choix.p.mrz.type !== 'TD3'))) {
+      pieces.push({ unites: [u], mrz: null, indices: [i] }); return;
+    }
+    choix.p.unites.push(u); choix.p.indices.push(i);
+    if (choix.s === 0) choix.p.douteuse = u;   // face rattachée sans preuve : à confirmer
+  });
+  pieces.forEach(p => p.unites.sort((x, y) => (y.mrz ? 1 : 0) - (x.mrz ? 1 : 0)));
+  return pieces.sort((x, y) => Math.min(...x.indices) - Math.min(...y.indices));
+}
+
+const TYPE_PIECE = { TD3: 'P', TD1: 'I', FRCNI: 'I', TD2: 'I' };
+/** Pièce avec MRZ → fiche d'identité proposée (valeurs + état de chaque champ). */
+export function lirePiece(piece) {
+  const r = Rapprochement.rapprocher(piece.mrz, piece.unites.flatMap(u => u.lignes));
+  const ch = piece.mrz.champs;
+  const champs = {};
+  for (const [k, f] of Object.entries(r.champs)) champs[k] = { valeur: f.valeur ?? '', etat: f.etat, note: [f.source, f.note].filter(Boolean).join(' — '), ligne: f.ligne };
+  champs.emetteur = { valeur: ch.emetteur || '', etat: 'vert', note: 'MRZ' };
+  return { format: piece.mrz.type, piece: TYPE_PIECE[piece.mrz.type] || (/^P/.test(ch.type) ? 'P' : 'I'), champs, valide: piece.mrz.valide };
+}
+
+// ---------- images d'affichage (jamais enregistrées) ----------
+export function vignette(u, hauteur = 1400) {
+  const pts = (u.lignes || []).flatMap(l => l.boite);
+  let x0 = 0, y0 = 0, x1 = u.canvas.width, y1 = u.canvas.height;
+  if (pts.length) {
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);
+    const bw = Math.max(...xs) - Math.min(...xs), bh = Math.max(...ys) - Math.min(...ys);
+    if (bw * bh < 0.35 * u.canvas.width * u.canvas.height) {
+      const m = 0.25 * Math.max(bw, bh * 1.58);
+      x0 = Math.max(0, Math.min(...xs) - m); y0 = Math.max(0, Math.min(...ys) - 0.6 * m);
+      x1 = Math.min(u.canvas.width, Math.max(...xs) + m); y1 = Math.min(u.canvas.height, Math.max(...ys) + 0.6 * m);
+    }
+  }
+  const c = document.createElement('canvas');
+  const k = Math.min(1, hauteur / Math.max(x1 - x0, y1 - y0));
+  c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k);
+  c.getContext('2d').drawImage(u.canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+  return c;
+}
+export function extraitLigne(ligne) {
+  if (!ligne || !ligne.unite) return null;
+  const src = ligne.unite.canvas, b = ligne.boite;
+  const xs = b.map(p => p[0]), ys = b.map(p => p[1]);
+  const h = Math.max(...ys) - Math.min(...ys), m = Math.max(4, 0.3 * h);
+  const x0 = Math.max(0, Math.min(...xs) - m), y0 = Math.max(0, Math.min(...ys) - m);
+  const x1 = Math.min(src.width, Math.max(...xs) + m), y1 = Math.min(src.height, Math.max(...ys) + m);
+  if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+  const k = Math.min(4, 128 / (y1 - y0));
+  const c = document.createElement('canvas');
+  c.className = 'extrait';
+  c.width = Math.round((x1 - x0) * k); c.height = Math.round((y1 - y0) * k);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
+  return c;
+}
