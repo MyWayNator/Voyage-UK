@@ -15,14 +15,47 @@ const PREMIER_ADMIN = {
   empreinte: 'COLLER_ICI_L_EMPREINTE'
 };
 
-const NOM_DOSSIER = 'Voyage-UK (données chiffrées)';
+const NOM_DOSSIER = 'Données chiffrées';
+const NOM_RANGEMENT = 'Voyage UK (appli)';
 const TAILLE_MAX = 5000000;
 
-/** À exécuter UNE fois depuis l'éditeur : crée le dossier Drive des données chiffrées. */
+/**
+ * À exécuter UNE fois depuis l'éditeur. Crée, dans le Drive :
+ *   Voyage UK (appli)/
+ *     ├─ Relais Voyage-UK      (ce script)
+ *     ├─ Données chiffrées     (fichiers de l'appli, illisibles sans mot de passe)
+ *     └─ Anciens essais        (restes des tests de novembre, s'il y en a)
+ */
 function installer() {
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('DOSSIER_ID')) p.setProperty('DOSSIER_ID', DriveApp.createFolder(NOM_DOSSIER).getId());
-  Logger.log('Dossier : ' + DriveApp.getFolderById(p.getProperty('DOSSIER_ID')).getUrl());
+  ranger();
+  Logger.log('Dossier : ' + DriveApp.getFolderById(p.getProperty('RANGEMENT_ID')).getUrl());
+}
+
+/** Regroupe tout dans un seul dossier. Sans risque : peut être relancé, ne supprime rien. */
+function ranger() {
+  const p = PropertiesService.getScriptProperties();
+  let rangement = p.getProperty('RANGEMENT_ID') ? DriveApp.getFolderById(p.getProperty('RANGEMENT_ID')) : null;
+  if (!rangement) { rangement = DriveApp.createFolder(NOM_RANGEMENT); p.setProperty('RANGEMENT_ID', rangement.getId()); }
+  // le dossier des données (installé par une version précédente : renommé au passage)
+  const donnees = DriveApp.getFolderById(p.getProperty('DOSSIER_ID'));
+  donnees.setName(NOM_DOSSIER);
+  donnees.moveTo(rangement);
+  // ce script lui-même
+  DriveApp.getFileById(ScriptApp.getScriptId()).moveTo(rangement);
+  // restes des tests du relais (même compte), déplacés et non supprimés
+  let essais = null;
+  const restes = [];
+  const dossiers = DriveApp.getRootFolder().getFoldersByName('Voyage-UK (test relais)');
+  while (dossiers.hasNext()) restes.push(dossiers.next());
+  const fichiers = DriveApp.getRootFolder().getFilesByName('Voyage-UK (test relais) - tableau');
+  while (fichiers.hasNext()) restes.push(fichiers.next());
+  for (const r of restes) {
+    if (!essais) { const it = rangement.getFoldersByName('Anciens essais'); essais = it.hasNext() ? it.next() : rangement.createFolder('Anciens essais'); }
+    r.moveTo(essais);
+  }
+  Logger.log('Rangé dans « ' + NOM_RANGEMENT + ' » (' + restes.length + ' reste(s) d\'essai déplacé(s)).');
 }
 
 function doGet() {

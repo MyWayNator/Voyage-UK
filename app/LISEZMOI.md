@@ -25,7 +25,14 @@ Rien n'est validé automatiquement : chaque pièce lue est vérifiée puis valid
 1. Sur https://script.google.com : « Nouveau projet », nommé par exemple « Relais Voyage-UK ».
 2. Remplacer tout le contenu de `Code.gs` par celui du fichier `app/relais/Code.gs` de ce dépôt.
 3. Remplacer les deux lignes `COLLER_ICI_…` par le bloc copié à l'étape 1. Enregistrer.
-4. Choisir la fonction `installer` dans la liste, cliquer « Exécuter », accepter les autorisations (accès à Drive). Un dossier « Voyage-UK (données chiffrées) » est créé dans le Drive.
+4. Choisir la fonction `installer` dans la liste, cliquer « Exécuter », accepter les autorisations (accès à Drive). Tout est regroupé dans un seul dossier du Drive :
+   ```
+   Voyage UK (appli)/
+     ├─ Relais Voyage-UK     (le script)
+     ├─ Données chiffrées    (fichiers de l'appli, illisibles sans mot de passe)
+     └─ Anciens essais       (restes des tests du relais, s'il y en a : déplacés, pas supprimés)
+   ```
+   Relais déjà installé avec une version précédente : coller le nouveau `Code.gs` (en gardant son bloc `PREMIER_ADMIN`), enregistrer, puis exécuter une fois la fonction `ranger`. Rien n'est perdu : le dossier des données garde son identité, l'adresse du relais ne change pas.
 5. « Déployer » → « Nouveau déploiement » → type « Application Web » : exécuter en tant que « Moi », accès « Tout le monde ». Copier l'adresse qui finit par `/exec`.
 
 L'accès « Tout le monde » est nécessaire pour que l'appli puisse joindre le relais ; le relais refuse toute demande sans jeton valide.
