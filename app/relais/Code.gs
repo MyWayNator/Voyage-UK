@@ -49,8 +49,10 @@ function ranger() {
   const restes = [];
   const dossiers = DriveApp.getRootFolder().getFoldersByName('Voyage-UK (test relais)');
   while (dossiers.hasNext()) restes.push(dossiers.next());
-  const fichiers = DriveApp.getRootFolder().getFilesByName('Voyage-UK (test relais) - tableau');
-  while (fichiers.hasNext()) restes.push(fichiers.next());
+  for (const nom of ['Voyage-UK (test relais) - tableau', 'Relais Voyage-UK (test)']) {
+    const fichiers = DriveApp.getRootFolder().getFilesByName(nom);
+    while (fichiers.hasNext()) restes.push(fichiers.next());
+  }
   for (const r of restes) {
     if (!essais) { const it = rangement.getFoldersByName('Anciens essais'); essais = it.hasNext() ? it.next() : rangement.createFolder('Anciens essais'); }
     r.moveTo(essais);
