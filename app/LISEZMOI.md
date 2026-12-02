@@ -65,7 +65,9 @@ Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `
 ## Tests
 Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simulé, et l'appli dans Chromium (ordinateur et format téléphone). Le parcours testé :
 - préparation de l'admin, création du voyage ;
-- import Pronote, réimport sans doublon ;
+- import de l'annuaire (trois classes en un fichier), réimport sans doublon ;
+- inscription depuis l'annuaire ; nouvel élève par sa pièce, classe retrouvée malgré une orthographe différente ;
+- désistement d'un élève avec pièces puis réintégration ; désinscription d'un élève sans document ; effacement de l'annuaire sans toucher aux dossiers ;
 - lecture d'une CNI, AST, pièce du parent, livret ;
 - création du compte de l'admin 2 et changement de son mot de passe provisoire ;
 - conflit entre deux profs sur le même dossier ;
