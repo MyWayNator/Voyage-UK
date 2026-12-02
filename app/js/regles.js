@@ -10,6 +10,10 @@ const plusMois = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCM
 const ORDRE = { vert: 0, orange: 1, rouge: 2 };
 export const pire = etats => etats.reduce((a, b) => ORDRE[b] > ORDRE[a] ? b : a, 'vert');
 
+// Pays de l'Union européenne (codes de la MRZ) : sections A et B du formulaire Home Office
+export const UE = new Set(['AUT', 'BEL', 'BGR', 'HRV', 'CYP', 'CZE', 'DNK', 'EST', 'FIN', 'FRA', 'D', 'DEU', 'GRC', 'HUN', 'IRL', 'ITA', 'LVA', 'LTU', 'LUX', 'MLT', 'NLD', 'POL', 'PRT', 'ROU', 'SVK', 'SVN', 'ESP', 'SWE']);
+const autresPieces = (p, type) => [...((p.autres || {})[type] || [])].filter(x => !x.invalide);
+
 export const TYPES_PIECE = { TD1: 'CNI (nouveau modèle)', FRCNI: 'CNI (ancien modèle)', TD3: 'Passeport', TD2: 'Titre (TD2)', manuel: 'Saisie manuelle' };
 
 /** Validité d'une pièce de voyageur : valable jusqu'au retour, orange si elle expire peu après. */
@@ -40,13 +44,23 @@ export function bilan(p, v) {
   const add = (cleItem, libelle, etat, texte) => items.push({ cle: cleItem, libelle, etat, texte });
   const id = p.identite;
   // pièce d'identité du voyageur
-  if (!id) add('identite', 'Pièce d\'identité', 'rouge', 'à fournir');
+  const secours = autresPieces(p, 'identite').filter(x => validiteVoyageur(x.expiration, v).etat !== 'rouge');
+  if (!id) add('identite', 'Pièce d\'identité', 'rouge', secours.length ? 'aucune pièce retenue : une autre pièce reçue est valable, la retenir' : 'à fournir');
   else {
     const val = validiteVoyageur(id.expiration, v);
     const notes = [val.texte];
     let etat = pire([val.etat, etatChamps(id) === 'rouge' ? 'rouge' : 'vert']);
     if (etatChamps(id) === 'orange') etat = pire([etat, 'orange']);
+    if (val.etat === 'rouge' && secours.length) notes.push('une autre pièce reçue est valable : la retenir');
+    if (secours.length && val.etat !== 'rouge') notes.push(`${secours.length + 1} pièces valables reçues : l'élève doit emporter celle-ci`);
+    const nats = new Set([id, ...autresPieces(p, 'identite')].map(x => x.nationalite).filter(Boolean));
+    if (nats.size > 1) { etat = pire([etat, 'orange']); notes.push(`double nationalité (${[...nats].join(', ')}) : vérifier la section du formulaire Home Office et les formalités d'entrée`); }
+    if (id.nationalite && !UE.has(id.nationalite) && id.nationalite !== 'GBR' && p.statut === 'eleve') { etat = pire([etat, 'orange']); notes.push(`pièce hors Union européenne (${id.nationalite}) : formalités d'entrée (visa ou ETA) à vérifier`); }
     add('identite', `${TYPES_PIECE[id.format] || 'Pièce'}`, etat, notes.join(' ; '));
+  }
+  // documents officiels déjà envoyés : la pièce retenue a changé depuis
+  if (v.envoiLe && p.pieceModifieeLe && p.pieceModifieeLe > v.envoiLe) {
+    add('envoi', 'Documents officiels', 'orange', `pièce modifiée après l'envoi du ${fr(v.envoiLe.slice(0, 10))} : envoyer une mise à jour (Home Office, Irish Ferries)`);
   }
   if (p.statut === 'eleve') {
     // autorisation de sortie du territoire
@@ -68,7 +82,11 @@ export function bilan(p, v) {
     else {
       const val = validiteParent(pp, v);
       const etats = [val.etat], notes = [`${pp.nom} ${premierPrenom(pp.prenoms)} — ${val.texte}`];
-      if (a && a.signataireNom && cle(a.signataireNom) !== cle(pp.nom)) { etats.push('orange'); notes.push(`le signataire de l'AST est ${a.signataireNom}`); }
+      if (a && a.signataireNom && cle(a.signataireNom) !== cle(pp.nom)) {
+        etats.push('orange');
+        const autre = autresPieces(p, 'parent').find(x => cle(x.nom) === cle(a.signataireNom));
+        notes.push(`le signataire de l'AST est ${a.signataireNom}${autre ? ' : sa pièce a été reçue, la retenir' : ' : fournir sa pièce'}`);
+      }
       if (etatChamps(pp) === 'rouge') { etats.push('rouge'); notes.push('champs à corriger'); }
       add('parent', 'Pièce du parent signataire', pire(etats), notes.join(' ; '));
     }
@@ -81,7 +99,9 @@ export function bilan(p, v) {
     } else if (p.livret) add('livret', 'Livret de famille', 'vert', 'fourni (non exigé)');
   } else if (p.statut === 'adulte') {
     if (id && id.nationalite && id.nationalite !== 'GBR') {
-      add('eta', 'ETA (autorisation britannique)', p.eta && p.eta.obtenue ? 'vert' : 'rouge', p.eta && p.eta.obtenue ? 'obtenue' : 'à obtenir en ligne');
+      const ok = p.eta && p.eta.obtenue, autrePiece = ok && p.eta.numeroPiece && p.eta.numeroPiece !== id.numero;
+      add('eta', 'ETA (autorisation britannique)', ok && !autrePiece ? 'vert' : 'rouge',
+        !ok ? 'à obtenir en ligne' : autrePiece ? `à refaire : obtenue pour la pièce n° ${p.eta.numeroPiece}, la pièce retenue est le n° ${id.numero}` : 'obtenue');
     }
   }
   for (const r of p.aRefaire || []) add('refaire', 'À refaire', 'rouge', r.motif);

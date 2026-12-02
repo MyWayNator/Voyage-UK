@@ -12,6 +12,11 @@ Ce que fait cette version :
 - dossier de chaque élève et de chaque adulte : pièce d'identité, AST, pièce du parent signataire, livret de famille, ETA des adultes, documents à refaire, notes, historique ;
 - dépôt par élève (photo ou import) et dépôt en lot (PDF de photocopies), avec lecture de la MRZ et du texte imprimé ;
 - contrôles : validité jusqu'au retour, pièce du parent (française périmée de moins de 5 ans : orange), concordance des noms, livret exigé si le parent ne porte pas exactement le nom de l'enfant ;
+- **plusieurs pièces d'une même sorte** (CNI et passeport, AST refaite, pièces des deux parents) : toutes sont gardées, une seule est « retenue ». À l'arrivée d'une deuxième pièce, l'appli montre les deux côte à côte et propose laquelle retenir : la pièce valable pendant tout le voyage, puis le passeport ; pour l'AST, la plus récente signée et valable ; pour le parent, celle du signataire de l'AST. Le prof décide et peut changer d'avis ensuite. La même pièce photographiée deux fois (même numéro) ne fait que compléter les champs vides ;
+- **pièce invalidée** (perte, vol, erreur) : elle reste visible, mais ne peut plus être retenue ;
+- **alertes** : double nationalité, pièce hors Union européenne, ETA d'un adulte à refaire après un nouveau passeport ;
+- **documents officiels envoyés** : on note la date de chaque envoi, et l'appli signale tout dossier dont la pièce retenue a changé depuis ;
+- **courrier aux familles (PDF)** : une page par élève avec la pièce à emporter et la liste des autres pièces reçues ; texte modifiable dans l'appli ;
 - tableau de bord des pièces manquantes ;
 - sauvegarde chiffrée, restauration, effacement de fin de voyage.
 
@@ -72,6 +77,11 @@ Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simu
 - création du compte de l'admin 2 et changement de son mot de passe provisoire ;
 - conflit entre deux profs sur le même dossier ;
 - dépôt en lot d'un PDF de 5 photocopies, chacune attribuée au bon élève ;
+- CNI puis passeport du même élève (passeport proposé), même CNI photographiée deux fois, AST refaite, pièces des deux parents (bascule sur le signataire), pièce volée, envoi noté puis pièce changée, courrier PDF ;
 - sauvegarde.
 
 Aucun nom ni mot de passe ne se retrouve en clair dans ce que stocke le relais.
+
+## Bibliothèques incluses
+- `lib/pdf-lib.esm.min.js` : pdf-lib 1.17.1 (licence MIT), pour fabriquer le courrier aux familles.
+- `moteur/` et `../test-lecture-v2/lib`, `../test-lecture-v3/lib` : moteurs de lecture (voir les NOTICE de ces dossiers).

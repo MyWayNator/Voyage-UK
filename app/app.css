@@ -86,3 +86,6 @@ td.points .pt { margin-right: 3px; }
   header { position: static; padding: 6px 10px; }
   header nav button { padding: 4px 8px; font-size: .92rem; }
 }
+#choix { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 18; display: flex; align-items: center; justify-content: center; padding: 16px; overflow-y: auto; }
+#choix .carte { max-width: 640px; width: 100%; margin: auto; }
+td.recommande { background: var(--ok-bg); font-weight: 600; }

@@ -4,6 +4,9 @@ import * as C from './coffre.js';
 import * as L from './lecture.js';
 import * as P from './pronote.js';
 import { bilan, cle, fr, premierPrenom, pire, TYPES_PIECE } from './regles.js';
+import * as Pi from './pieces.js';
+import { SORTES } from './pieces.js';
+import * as K from './courrier.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -231,6 +234,20 @@ VUES.tableau = c => {
       Object.keys(manque).length ? h('ul', { class: 'liste-bilan' }, Object.entries(manque).map(([k, n]) => h('li', {}, pt('rouge'), h('span', {}, `${k} : ${n}`))))
         : h('p', { class: 'muted' }, tous.length ? 'Rien : tous les dossiers sont complets.' : 'Aucun voyageur pour le moment.'),
       h('div', { class: 'boutons' }, h('button', { onclick: () => afficher('voyageurs', { filtre: 'rouge' }) }, 'Voir les dossiers incomplets'))),
+    (() => {
+      const modifies = tous.filter(p => v.envoiLe && p.pieceModifieeLe && p.pieceModifieeLe > v.envoiLe);
+      return h('section', {}, h('h2', {}, 'Documents officiels (Home Office, Irish Ferries)'),
+        v.envoiLe ? h('p', {}, `Dernier envoi noté : le ${fr(v.envoiLe.slice(0, 10))} (${v.envoiPar}).`) : h('p', { class: 'muted' }, 'Aucun envoi noté pour le moment.'),
+        modifies.length ? h('div', { class: 'bandeau orange' }, `Pièce modifiée depuis cet envoi, mise à jour à envoyer : `, modifies.map((p, k) => [k ? ', ' : '', h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id: p.id }); } }, nomComplet(p))])) : null,
+        h('p', { class: 'hint' }, 'Notez chaque envoi : l\'appli signalera ensuite tout dossier dont la pièce change.'),
+        h('div', { class: 'boutons serres' },
+          h('button', { class: 'secondaire', onclick: async () => {
+            if (!confirm('Noter que les documents officiels ont été envoyés aujourd\'hui, avec les pièces actuellement retenues ?')) return;
+            v.envoiLe = new Date().toISOString(); v.envoiPar = base.id;
+            if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) { message('Envoi noté.'); afficher('tableau'); }
+          } }, 'Noter un envoi aujourd\'hui'),
+          h('button', { class: 'secondaire', onclick: () => afficher('courrier') }, 'Courrier aux familles (PDF)')));
+    })(),
     h('section', {}, h('h2', {}, 'Commencer'),
       h('div', { class: 'boutons' },
         h('button', { onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce'),
@@ -430,6 +447,52 @@ VUES.classes = c => {
 };
 
 // =====================================================================
+// Courrier aux familles (PDF) : la pièce que chaque élève doit emporter
+// =====================================================================
+const pourCourrier = p => ({ ...p, autresValables: Pi.autres(p, 'identite').filter(x => !x.invalide) });
+async function telechargerCourrier(liste, nomFichier) {
+  const avec = liste.filter(p => p.identite);
+  if (!avec.length) return message('Aucun élève de cette sélection n\'a de pièce retenue.', true);
+  const octets = await agir(`Fabrication du PDF (${avec.length} page(s))…`, () => K.fabriquer(avec.map(pourCourrier), base.voyage, { ...K.MODELE_DEFAUT, ...(base.voyage.courrier || {}) }));
+  if (!octets) return;
+  const a = h('a', { href: URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })), download: nomFichier });
+  document.body.append(a); a.click(); a.remove();
+  message(`PDF prêt (${avec.length} page(s)). Il contient des données personnelles : imprimez-le puis supprimez le fichier.`);
+}
+VUES.courrier = c => {
+  const m = { ...K.MODELE_DEFAUT, ...(base.voyage.courrier || {}) };
+  const titre = h('input', { type: 'text', value: m.titre });
+  const corps = h('textarea', { value: m.corps, style: 'min-height:340px' });
+  const signature = h('input', { type: 'text', value: m.signature });
+  const eleves = voyageurs().filter(p => p.statut === 'eleve');
+  const classes = [...new Set(eleves.map(p => p.classe).filter(Boolean))].sort();
+  const choix = h('select', {}, h('option', { value: '' }, 'Tous les élèves'), classes.map(k => h('option', { value: k }, `Classe ${k}`)));
+  const plusieurs = h('input', { type: 'checkbox' });
+  const info = h('p', { class: 'hint' });
+  const selection = () => eleves.filter(p => (!choix.value || p.classe === choix.value) && (!plusieurs.checked || Pi.autres(p, 'identite').some(x => !x.invalide)));
+  const majInfo = () => {
+    const l = selection(), sans = l.filter(p => !p.identite);
+    info.textContent = `${l.length - sans.length} courrier(s)` + (sans.length ? ` · sans pièce retenue, donc sans courrier : ${sans.map(nomComplet).join(', ')}` : '');
+  };
+  [choix, plusieurs].forEach(x => x.addEventListener('input', majInfo));
+  ap(c, h('h1', {}, 'Courrier aux familles'),
+    h('section', {}, h('h2', {}, 'Fabriquer le PDF'),
+      h('p', {}, 'Une page par élève : la pièce retenue, celle qu\'il doit emporter, et la liste des autres pièces reçues qui ne serviront pas.'),
+      h('div', { class: 'grille' }, h('div', {}, choix), h('label', { class: 'case' }, plusieurs, 'Seulement les élèves qui ont fourni plusieurs pièces')), info,
+      h('div', { class: 'boutons serres' }, h('button', { onclick: () => telechargerCourrier(selection(), `courrier-pieces-${choix.value ? choix.value.replace(/\W+/g, '') : 'tous'}.pdf`) }, 'Télécharger le PDF'))),
+    h('section', {}, h('h2', {}, 'Texte du courrier'),
+      h('p', { class: 'hint' }, `Champs remplacés pour chaque élève : ${K.CHAMPS_MODELE}. Le paragraphe {piece} est remplacé par l'encadré de la pièce à emporter. Paragraphes séparés par une ligne vide.`),
+      h('label', {}, 'Titre'), titre, h('label', {}, 'Texte'), corps, h('label', {}, 'Signature'), signature,
+      h('div', { class: 'boutons serres' },
+        h('button', { onclick: async () => {
+          base.voyage.courrier = { titre: titre.value.trim(), corps: corps.value, signature: signature.value.trim() };
+          if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) message('Texte enregistré pour tous les profs.');
+        } }, 'Enregistrer le texte'),
+        h('button', { class: 'secondaire', onclick: () => { titre.value = K.MODELE_DEFAUT.titre; corps.value = K.MODELE_DEFAUT.corps; signature.value = K.MODELE_DEFAUT.signature; message('Texte proposé remis : enregistrez pour le garder.'); } }, 'Revenir au texte proposé'))));
+  majInfo();
+};
+
+// =====================================================================
 // Formulaires communs
 // =====================================================================
 function formVoyage(v) {
@@ -563,21 +626,14 @@ VUES.fiche = (c, { id, brouillon }) => {
   }
 
   // pièce d'identité du voyageur
-  ap(c, sectionPiece('Pièce d\'identité', p.identite, () => afficher('saisie', { id: p.id, cible: 'identite' }),
-    p.identite ? async () => { if (confirm('Retirer cette pièce (elle reste dans l\'historique) ?')) { archiver(p, 'identite'); p.identite = null; sauver('pièce retirée'); } } : null));
+  if (p.statut === 'eleve' && p.identite) ap(c, h('div', { class: 'boutons serres', style: 'margin-bottom:14px' },
+    h('button', { class: 'secondaire', onclick: () => telechargerCourrier([p], `courrier-piece-${cle(p.nom).toLowerCase()}.pdf`) }, 'Courrier pour la famille (PDF)')));
+  ap(c, sectionPieces(p, 'identite', p.statut === 'eleve' ? 'Pièce d\'identité pour le voyage' : 'Pièce d\'identité (passeport) pour le voyage', sauver,
+    Pi.autres(p, 'identite').length ? 'Seule la pièce retenue figure sur les documents officiels : c\'est celle que le voyageur doit emporter.' : null));
 
   if (p.statut === 'eleve') {
-    // AST
-    ap(c, h('section', {}, h('h2', {}, 'Autorisation de sortie du territoire (AST)'),
-      p.ast ? h('div', {}, h('p', {}, `Enfant : ${p.ast.enfantNom || '—'} ${p.ast.enfantPrenoms || ''} · Signataire : ${p.ast.signataireNom || '—'} ${p.ast.signatairePrenoms || ''}${p.ast.qualite ? ' (' + p.ast.qualite + ')' : ''}`),
-        h('p', {}, `Valable jusqu'au ${fr(p.ast.finValidite)} · ${p.ast.signee ? 'signée' : 'NON signée'}`),
-        p.ast.telephone || p.ast.courriel ? h('p', {}, `Contact du parent : ${[p.ast.telephone, p.ast.courriel].filter(Boolean).join(' · ')}`) : null,
-        h('p', { class: 'hint' }, `Validée par ${p.ast.validePar} le ${fr(p.ast.valideLe.slice(0, 10))}`))
-        : h('p', { class: 'muted' }, 'Pas encore reçue.'),
-      h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: () => afficher('ast', { id: p.id }) }, p.ast ? 'Modifier' : 'Saisir l\'AST reçue'))));
-    // pièce du parent
-    ap(c, sectionPiece('Pièce d\'identité du parent signataire', p.parent, () => afficher('saisie', { id: p.id, cible: 'parent' }),
-      p.parent ? async () => { if (confirm('Retirer cette pièce ?')) { archiver(p, 'parent'); p.parent = null; sauver('pièce du parent retirée'); } } : null));
+    ap(c, sectionPieces(p, 'ast', 'Autorisation de sortie du territoire (AST)', sauver));
+    ap(c, sectionPieces(p, 'parent', 'Pièce d\'identité du parent signataire', sauver, Pi.autres(p, 'parent').length ? 'La pièce retenue doit être celle du signataire de l\'AST retenue.' : null));
     // livret
     const deuxNoms = h('input', { type: 'checkbox', checked: p.livret && p.livret.deuxNoms });
     ap(c, h('section', {}, h('h2', {}, 'Livret de famille'),
@@ -611,37 +667,117 @@ VUES.fiche = (c, { id, brouillon }) => {
       h('ul', {}, [...p.historique].reverse().slice(0, 50).map(x => h('li', { class: 'muted' }, `${fr(x.le.slice(0, 10))} ${x.le.slice(11, 16)} — ${x.par} — ${x.quoi}`)))) : null));
 };
 
-function sectionPiece(titre, id, modifier, retirer) {
-  return h('section', {}, h('h2', {}, titre),
-    id ? h('div', {},
-      h('table', {}, CHAMPS_ID.filter(([k]) => id[k]).map(([k, lib, type]) => h('tr', {}, h('td', { style: 'width:18px' }, pt((id.etats || {})[k])), h('td', {}, lib.replace(/ \(.*\)$/, '')), h('td', {}, h('b', {}, type === 'date' ? fr(id[k]) : id[k]))))),
-      h('p', { class: 'hint' }, `${TYPES_PIECE[id.format] || ''} · validée par ${id.validePar} le ${fr((id.valideLe || '').slice(0, 10))}`))
-      : h('p', { class: 'muted' }, 'Pas encore reçue.'),
+// =====================================================================
+// Plusieurs pièces d'une même sorte : comparaison, pièce retenue, autres pièces reçues
+// =====================================================================
+/** Résumé d'une pièce sur une ligne. */
+function resume(type, x) {
+  if (type === 'ast') return `AST signée par ${x.signataireNom || '?'} ${x.signatairePrenoms || ''}, valable jusqu'au ${fr(x.finValidite)}${x.signee ? '' : ' (NON signée)'}`;
+  return `${TYPES_PIECE[x.format] || (x.piece === 'P' ? 'Passeport' : 'Carte d\'identité')} n° ${x.numero || '?'} · ${x.nom} ${x.prenoms || ''} · ${x.nationalite || '?'} · expire le ${fr(x.expiration)}`;
+}
+const LIGNES_COMPARAISON = {
+  identite: [['Type', x => x.piece === 'P' ? 'Passeport' : 'Carte d\'identité'], ['N°', x => x.numero], ['Nom', x => x.nom], ['Prénoms', x => x.prenoms], ['Nationalité', x => x.nationalite], ['Expiration', x => fr(x.expiration)]],
+  parent: [['Type', x => x.piece === 'P' ? 'Passeport' : 'Carte d\'identité'], ['N°', x => x.numero], ['Nom', x => x.nom], ['Prénoms', x => x.prenoms], ['Nationalité', x => x.nationalite], ['Expiration', x => fr(x.expiration)]],
+  ast: [['Signataire', x => `${x.signataireNom || ''} ${x.signatairePrenoms || ''}`], ['Qualité', x => x.qualite], ['Valable jusqu\'au', x => fr(x.finValidite)], ['Signée', x => x.signee ? 'oui' : 'NON'], ['Saisie le', x => fr((x.valideLe || '').slice(0, 10))]]
+};
+/** Fenêtre de choix entre la pièce retenue (a) et la nouvelle (b) → 'a', 'b' ou null (annuler). */
+function comparer(type, a, b, reco) {
+  return new Promise(ok => {
+    const fond = h('div', { id: 'choix' });
+    const fin = r => { fond.remove(); ok(r); };
+    const col = (x, k) => h('td', { class: reco.choix === k ? 'recommande' : '' }, x);
+    ap(fond, h('div', { class: 'carte' },
+      h('h2', {}, `Deux ${type === 'ast' ? 'AST' : SORTES[type] + 's'} pour ce dossier : laquelle retenir ?`),
+      h('p', { class: 'hint' }, 'Les deux sont gardées. Seule la retenue compte pour les contrôles et les documents officiels ; vous pourrez changer d\'avis dans le dossier.'),
+      h('table', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Retenue jusqu\'ici'), h('th', {}, 'Nouvelle')),
+        LIGNES_COMPARAISON[type].map(([lib, f]) => h('tr', {}, h('td', {}, lib), col(f(a) || '—', 'a'), col(f(b) || '—', 'b')))),
+      h('div', { class: 'bandeau vert' }, `Proposition de l'appli : retenir ${reco.choix === 'b' ? 'la nouvelle' : 'celle d\'avant'} — ${reco.raison}.`),
+      h('div', { class: 'boutons' },
+        h('button', { class: reco.choix === 'b' ? '' : 'secondaire', onclick: () => fin('b') }, 'Retenir la nouvelle'),
+        h('button', { class: reco.choix === 'a' ? '' : 'secondaire', onclick: () => fin('a') }, 'Garder celle d\'avant'),
+        h('button', { class: 'danger', onclick: () => fin(null) }, 'Annuler'))));
+    document.body.append(fond);
+  });
+}
+/** Dépose une pièce validée dans le dossier (copie p), en demandant laquelle retenir s'il y en a déjà une. Renvoie un texte, ou null si annulé. */
+async function deposer(p, type, val) {
+  const nouvelle = { ...val, ...signature() };
+  const meme = [p[type], ...Pi.autres(p, type)].find(x => x && !x.invalide && Pi.memePiece(type, x, nouvelle));
+  if (meme) {
+    const diff = Pi.completer(meme, nouvelle);
+    const libs = diff.map(k => (CHAMPS_ID.find(([c]) => c === k) || [k, k])[1].replace(/ \(.*\)$/, '').toLowerCase());
+    return `déjà reçue (même numéro) : champs vides complétés${libs.length ? `, valeurs déjà validées conservées pour : ${libs.join(', ')} (« Corriger » si besoin)` : ''}`;
+  }
+  if (!p[type]) { Pi.ajouter(p, type, nouvelle); return 'enregistrée'; }
+  const reco = Pi.recommander(type, p[type], nouvelle, p, base.voyage);
+  const choix = await comparer(type, p[type], nouvelle, reco);
+  if (!choix) return null;
+  Pi.ajouter(p, type, nouvelle, choix === 'b');
+  return choix === 'b' ? 'retenue à la place de la précédente (gardée)' : 'gardée parmi les autres pièces reçues';
+}
+/** Après le dépôt : le dossier suit la pièce d'identité retenue ; la pièce du parent suit le signataire de l'AST. */
+function apresDepot(p, type) {
+  if (type === 'identite') adopterIdentite(p);
+  if (type === 'ast') { const x = Pi.ajusterParent(p); if (x) return ` La pièce de ${x.nom} ${premierPrenom(x.prenoms)}, signataire, est retenue pour le parent.`; }
+  return '';
+}
+
+/** Section d'une sorte de pièce dans la fiche : la retenue, puis les autres reçues. */
+function sectionPieces(p, type, titre, sauver, aide) {
+  const x = p[type], liste = Pi.autres(p, type);
+  const invalider = async (uidPiece, libelle) => {
+    const motif = prompt(`Invalider ${libelle} ? Indiquez le motif (perte, vol, erreur…). Elle reste visible dans le dossier.`, 'perte');
+    if (motif === null) return;
+    Pi.invalider(p, type, uidPiece, motif.trim() || 'invalidée', base.id);
+    sauver(`${SORTES[type]} invalidée (${motif.trim() || 'sans motif'})`);
+  };
+  const detail = type === 'ast'
+    ? y => h('div', {}, h('p', {}, `Enfant : ${y.enfantNom || '—'} ${y.enfantPrenoms || ''} · Signataire : ${y.signataireNom || '—'} ${y.signatairePrenoms || ''}${y.qualite ? ' (' + y.qualite + ')' : ''}`),
+      h('p', {}, `Valable jusqu'au ${fr(y.finValidite)} · ${y.signee ? 'signée' : 'NON signée'}`),
+      y.telephone || y.courriel ? h('p', {}, `Contact du parent : ${[y.telephone, y.courriel].filter(Boolean).join(' · ')}`) : null)
+    : y => h('table', {}, CHAMPS_ID.filter(([k]) => y[k]).map(([k, lib, t]) => h('tr', {}, h('td', { style: 'width:18px' }, pt((y.etats || {})[k])), h('td', {}, lib.replace(/ \(.*\)$/, '')), h('td', {}, h('b', {}, t === 'date' ? fr(y[k]) : y[k])))));
+  const vue = type === 'ast' ? 'ast' : 'saisie';
+  return h('section', {}, h('h2', {}, titre), aide ? h('p', { class: 'hint' }, aide) : null,
+    x ? h('div', {}, liste.length ? h('p', {}, h('b', {}, '★ Pièce retenue')) : null, detail(x),
+      h('p', { class: 'hint' }, `${type === 'ast' ? '' : (TYPES_PIECE[x.format] || '') + ' · '}validée par ${x.validePar} le ${fr((x.valideLe || '').slice(0, 10))}`))
+      : h('p', { class: 'muted' }, liste.some(y => !y.invalide) ? 'Aucune pièce retenue : choisissez parmi les pièces reçues ci-dessous.' : 'Pas encore reçue.'),
     h('div', { class: 'boutons serres' },
-      h('button', { class: 'secondaire', onclick: modifier }, id ? 'Corriger' : 'Saisir à la main'),
-      retirer ? h('button', { class: 'danger', onclick: retirer }, 'Retirer') : null));
+      x ? h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'corriger' }) }, 'Corriger') : null,
+      h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'nouvelle' }) }, x ? (type === 'ast' ? 'Nouvelle AST (refaite)' : 'Autre pièce, à la main') : (type === 'ast' ? 'Saisir l\'AST reçue' : 'Saisir à la main')),
+      x ? h('button', { class: 'danger', onclick: () => invalider(x.uid, 'cette pièce') }, 'Invalider (perte, vol, erreur)') : null),
+    liste.length ? h('details', { open: !x }, h('summary', {}, `Autres pièces reçues (${liste.length})`),
+      h('ul', { class: 'liste-bilan' }, liste.map(y => h('li', {}, pt(y.invalide ? 'rouge' : 'gris'), h('div', {},
+        h('div', {}, resume(type, y)),
+        h('div', { class: 'muted' }, y.invalide ? `Invalidée le ${fr(y.invalide.le.slice(0, 10))} (${y.invalide.par}) : ${y.invalide.motif}` : `Reçue le ${fr((y.recuLe || y.valideLe || '').slice(0, 10))}, validée par ${y.validePar}`),
+        y.invalide ? null : h('div', { class: 'boutons serres' },
+          h('button', { class: 'petit', onclick: () => { Pi.retenir(p, type, y.uid); const t = apresDepot(p, type); sauver(`${SORTES[type]} retenue : ${resume(type, y)}`); if (t) message(t.trim()); } }, 'Retenir celle-ci'),
+          h('button', { class: 'petit danger', onclick: () => invalider(y.uid, 'cette pièce') }, 'Invalider'))))))) : null);
 }
 
 // saisie ou correction d'une pièce (sans photo, ou depuis une lecture)
 const blocImages = images => images && images.length ? h('section', {}, h('div', { class: 'vignettes' }, images.map(cv => { cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv; })),
   h('p', { class: 'hint' }, 'Image affichée pour la saisie seulement : elle n\'est pas enregistrée.')) : null;
-VUES.saisie = (c, { id, cible, lu, images }) => {
+VUES.saisie = (c, { id, cible, lu, images, mode = 'nouvelle' }) => {
   const p = structuredClone(base.personnes.get(id));
-  const f = formIdentite(lu || p[cible] || {});
+  const corriger = mode === 'corriger' && p[cible];
+  const f = formIdentite(lu || (corriger ? p[cible] : {}));
   ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier')),
-    h('h1', {}, `${cible === 'parent' ? 'Pièce du parent signataire' : 'Pièce d\'identité'} — ${p.nom} ${p.prenom}`), blocImages(images),
+    h('h1', {}, `${corriger ? 'Corriger : ' : ''}${cible === 'parent' ? 'pièce du parent signataire' : 'pièce d\'identité'} — ${p.nom} ${p.prenom}`), blocImages(images),
     h('section', {}, f.bloc, h('div', { class: 'boutons' }, h('button', { onclick: async () => {
       let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
-      archiver(p, cible); p[cible] = { ...val, ...signature() };
-      if (cible === 'identite') adopterIdentite(p);
-      const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], cible === 'parent' ? 'pièce du parent saisie' : 'pièce saisie'); return true; });
-      if (ok) { message('Enregistré.'); afficher('fiche', { id }); }
+      let quoi;
+      if (corriger) { Pi.corriger(p, cible, { ...val, ...signature() }); quoi = 'corrigée'; }
+      else { quoi = await deposer(p, cible, val); if (!quoi) return; }
+      const suite = apresDepot(p, cible);
+      const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `${SORTES[cible]} ${quoi}`); return true; });
+      if (ok) { message(`${SORTES[cible]} ${quoi}.${suite}`); afficher('fiche', { id }); }
     } }, 'Valider et enregistrer'))));
 };
 
-VUES.ast = (c, { id, images }) => {
+VUES.ast = (c, { id, images, mode = 'nouvelle' }) => {
   const p = structuredClone(base.personnes.get(id));
-  const a = p.ast || {};
+  const corriger = mode === 'corriger' && p.ast;
+  const a = corriger ? p.ast : {};
   const enfant = p.identite || {};
   const par = p.parent || {};
   const ch = (lib, k, defaut, attrs = {}) => champTexte(lib, { value: a[k] ?? defaut ?? '', ...attrs });
@@ -652,18 +788,21 @@ VUES.ast = (c, { id, images }) => {
   const fin = h('input', { type: 'date', value: a.finValidite || '' });
   const signee = h('input', { type: 'checkbox', checked: a.signee });
   ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier')),
-    h('h1', {}, `AST — ${p.nom} ${p.prenom}`), blocImages(images),
+    h('h1', {}, `${corriger ? 'Corriger l\'AST' : p.ast ? 'Nouvelle AST (refaite)' : 'AST'} — ${p.nom} ${p.prenom}`), blocImages(images),
     h('section', {}, h('p', { class: 'hint' }, 'Recopiez depuis le formulaire Cerfa 15646 reçu. Les noms sont comparés avec les pièces d\'identité de l\'enfant et du parent.'),
       h('div', { class: 'grille' }, eN.bloc, eP.bloc, sN.bloc, sP.bloc, h('div', {}, h('label', {}, 'Qualité du signataire'), qual), tel.bloc, mail.bloc,
         h('div', {}, h('label', {}, 'Sortie autorisée jusqu\'au'), fin)),
       h('label', { class: 'case' }, signee, 'Le formulaire est signé'),
       h('div', { class: 'boutons' }, h('button', { onclick: async () => {
-        archiver(p, 'ast');
-        p.ast = { enfantNom: eN.entree.value.trim().toUpperCase(), enfantPrenoms: eP.entree.value.trim(), signataireNom: sN.entree.value.trim().toUpperCase(),
+        const val = { enfantNom: eN.entree.value.trim().toUpperCase(), enfantPrenoms: eP.entree.value.trim(), signataireNom: sN.entree.value.trim().toUpperCase(),
           signatairePrenoms: sP.entree.value.trim(), qualite: qual.value, telephone: tel.entree.value.trim(), courriel: mail.entree.value.trim(),
-          finValidite: fin.value, signee: signee.checked, ...signature() };
-        const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], 'AST saisie'); return true; });
-        if (ok) { message('Enregistré.'); afficher('fiche', { id }); }
+          finValidite: fin.value, signee: signee.checked };
+        let quoi;
+        if (corriger) { Pi.corriger(p, 'ast', { ...val, ...signature() }); quoi = 'corrigée'; }
+        else { quoi = await deposer(p, 'ast', val); if (!quoi) return; }
+        const suite = apresDepot(p, 'ast');
+        const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `AST ${quoi}`); return true; });
+        if (ok) { message(`AST ${quoi}.${suite}`); afficher('fiche', { id }); }
       } }, 'Valider et enregistrer'))));
 };
 
@@ -801,7 +940,7 @@ function carte(piece, zone, eleveFixe) {
       h('p', { class: 'hint' }, 'Pas de bande MRZ lisible : AST, livret de famille, ou pièce mal cadrée. Indiquez ce que c\'est.'),
       eleveFixe ? null : [h('label', {}, 'Élève concerné'), choix],
       h('div', { class: 'boutons' },
-        h('button', { onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ast', { id: p.id, images: im }); }) }, 'C\'est l\'AST : la saisir'),
+        h('button', { onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ast', { id: p.id, images: im, mode: 'nouvelle' }); }) }, 'C\'est l\'AST : la saisir'),
         h('button', { class: 'secondaire', onclick: () => pourDossier(async p => {
           const q = structuredClone(base.personnes.get(p.id)); archiver(q, 'livret'); q.livret = { deuxNoms: false, ...signature() };
           const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'livret de famille reçu'); return true; });
@@ -834,11 +973,11 @@ function carte(piece, zone, eleveFixe) {
     if (!r) return;
     const p = r.p;
     if (quoi === 'parent' && p.statut !== 'eleve') return message('La pièce d\'un parent ne concerne que les élèves.', true);
-    if (p[quoi] && !confirm(`${p.nom} ${p.prenom} a déjà ${quoi === 'parent' ? 'une pièce du parent' : 'une pièce d\'identité'} validée (${TYPES_PIECE[p[quoi].format] || 'pièce'} n° ${p[quoi].numero || '?'}). La remplacer par celle-ci ? L'ancienne reste dans l'historique.`)) return;
-    archiver(p, quoi); p[quoi] = { ...val, ...signature() };
-    if (quoi === 'identite') adopterIdentite(p);
-    const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], quoi === 'parent' ? 'pièce du parent lue et validée' : 'pièce lue et validée', r.annuaire); return true; });
-    if (ok) { message(`Enregistré pour ${p.nom} ${p.prenom}.`); apres(p); }
+    const etat = await deposer(p, quoi, val);
+    if (!etat) return;
+    const suite = apresDepot(p, quoi);
+    const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `${SORTES[quoi]} lue et validée : ${etat}`, r.annuaire); return true; });
+    if (ok) { message(`Enregistré pour ${p.nom} ${p.prenom} : ${SORTES[quoi]} ${etat}.${suite}`); apres(p); }
   };
   const bElv = h('button', { class: suggestion === 'identite' ? 'suggere' : 'secondaire', onclick: () => enregistrer('identite') }, 'Valider : pièce de l\'élève ou de l\'adulte');
   const bPar = h('button', { class: suggestion === 'parent' ? 'suggere' : 'secondaire', onclick: () => enregistrer('parent') }, 'Valider : pièce du parent signataire');
