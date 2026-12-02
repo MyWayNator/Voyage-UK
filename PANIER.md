@@ -16,6 +16,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 | 9 | 03/12/2026 | Carte européenne d'assurance maladie (CEAM) | Case « reçue » + date de fin de validité contrôlée jusqu'au retour, comme les pièces. Dans le bilan et la relance. |
 | 10 | 03/12/2026 | Rappel de sauvegarde | Si aucune sauvegarde chiffrée n'a été téléchargée depuis 7 jours, alerte aux administrateurs. |
 | 11 | 03/12/2026 | Rester connecté sur son appareil personnel | Option par appareil : clé gardée sur l'appareil sous forme non exportable, 8 h au plus. À n'activer que sur un appareil personnel. |
+| 12 | 03/12/2026 | Mode démonstration intégré | Bouton « Essayer avec des données fictives » sur l'écran de connexion. L'appli tourne entièrement dans le navigateur avec un faux relais et une cinquantaine de dossiers fictifs (pièces multiples, AST refaite, désistement, alertes, courrier…). Rien n'est envoyé chez Google, les vraies données ne sont jamais touchées, recharger la page remet tout à zéro. **Repères visuels (proposition)** : bandeau fixe à rayures en haut « MODE DÉMONSTRATION — données fictives, rien n'est enregistré » avec bouton « Quitter » ; couleur d'accent différente pour toute l'appli ; onglet du navigateur préfixé « [DÉMO] » ; filigrane « DÉMONSTRATION » en travers de chaque page des PDF produits. |
 
 ## En réserve (à discuter avec les collègues)
 
