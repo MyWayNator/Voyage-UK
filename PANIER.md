@@ -3,7 +3,9 @@
 Propositions de modifications de l'appli, mises de côté pour une mise à jour groupée.
 Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vide le panier »).
 
-*Panier vide.* Dernière mise à jour groupée : 04/12/2026 (éléments 1 à 4, voir plus bas).
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 04/12/2026 | Vérification des dossiers : écran pour ordinateur et exports PDF | **Écran « Vérification »** (onglet Élèves, pensé pour grand écran ; simple liste sur téléphone) : une ligne par voyageur (élèves et adultes, désistés exclus) avec nom et prénoms tels qu'écrits sur la pièce, classe, type de pièce, numéro, expiration, AST (signataire, fin), pièce du parent, livret, CEAM, autres documents, état ; filtre par classe, tri par colonne, filtre « non vérifiés ». **Ordre** : bouton pour basculer entre « par classe puis alphabétique » (par défaut) et « alphabétique », appliqué à l'écran et aux PDF. **Vérification** : tout prof peut valider la vérification d'un dossier, même déjà vérifié ; la dernière est retenue (qui, quand) et le nombre de vérifications est affiché ; si une pièce du dossier change après la dernière vérification, le dossier repasse « à revérifier ». Compteur des dossiers à vérifier sur l'Accueil. **PDF 1 (prioritaire) : tableau récapitulatif** A4 paysage, une ligne par voyageur, regroupés par classe (ou alphabétique selon le bouton), case à cocher à la main en bout de ligne. **PDF 2 : fiche de contrôle par voyageur**, une page chacune : pièce retenue, AST, pièce du parent, livret, CEAM, autres documents, autres pièces reçues (non retenues), alertes ; case ☐ par bloc et « Vérifié par ____ le ____ ». Pied de page « Document de contrôle interne — à détruire après le voyage » ; numéros complets (pour comparer avec les photocopies) ; filigrane en mode démonstration. |
 
 ## En réserve (à discuter avec les collègues)
 
