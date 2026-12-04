@@ -3,7 +3,10 @@
 Propositions de modifications de l'appli, mises de côté pour une mise à jour groupée.
 Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vide le panier »).
 
-*Panier vide.* Dernière mise à jour groupée : 03/12/2026 (éléments 1 à 12, voir plus bas).
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 04/12/2026 | Respecter la casse lors de la lecture des pièces | Le moteur de lecture mélange parfois majuscules et minuscules dans un mot (ex. « LE GALL-PÉRÈs », « ANAïS »). Corriger mot par mot pour reproduire la casse du document : mot imprimé en majuscules → tout en majuscules (accents compris), mot en minuscules avec initiale → idem ; s'appuyer sur la MRZ pour les lettres et sur le texte imprimé pour la casse et les accents. Vaut pour les pièces d'identité, l'AST imprimée et la CEAM. |
+| 2 | 04/12/2026 | Dates en chiffres sur Apple (iPhone, iPad) | Sur Safari, le sélecteur de date natif affiche la date en toutes lettres (« 4 déc. 2026 »). Remplacer tous les champs de date par une saisie numérique jj/mm/aaaa : clavier numérique, barres obliques ajoutées automatiquement, contrôle de la date, même affichage sur tous les appareils. |
 
 ## En réserve (à discuter avec les collègues)
 
