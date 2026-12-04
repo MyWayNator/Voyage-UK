@@ -28,6 +28,11 @@ Ce que fait cette version :
 - **rester connecté 8 h** sur un appareil personnel (le mot de passe est redemandé pour créer ou réinitialiser un compte) ;
 - **suppression définitive** d'un dossier, réservée aux administrateurs, nom à retaper ;
 - **mode démonstration** : bouton sur l'écran de connexion, voyage fictif complet dans le navigateur, rien n'est envoyé ; bandeau à rayures, couleur violette, onglet « [DÉMO] », filigrane sur les PDF ;
+- **texte fidèle à la pièce** : casse, accents, tirets, virgules et espaces reproduits tels qu'écrits (défauts de lecture corrigés, aucune mise en majuscules forcée) ;
+- **dates en chiffres** (jj/mm/aaaa) sur tous les appareils, iPhone compris ;
+- **navigation en quatre onglets** : Accueil, Élèves (voyageurs et inscriptions), Courriers & docs, Réglages ; sur téléphone en bas de l'écran ; sur ordinateur, liste des élèves à côté de la fiche ;
+- **fiche réorganisée** : ce qui manque en haut, rubriques complètes repliées ;
+- **aide intégrée** : « ? » sur chaque écran, « Que faire ? » sur chaque alerte, page « Je veux… » (textes dans `js/aide.js`) ;
 - tableau de bord des pièces manquantes ;
 - sauvegarde chiffrée, restauration, effacement de fin de voyage.
 

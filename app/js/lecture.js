@@ -2,6 +2,7 @@
 // Les moteurs sont chargés au premier document puis restent en cache du navigateur.
 // Les images ne quittent jamais l'appareil et ne sont pas conservées.
 /* global FastMRZ, PPOCR, Rapprochement, ort */
+import { texteDocument } from './regles.js';
 
 const LIB2 = new URL('../test-lecture-v2/lib/', location.href).href;
 const LIB3 = new URL('../test-lecture-v3/lib/', location.href).href;
@@ -182,6 +183,8 @@ export function lirePiece(piece) {
   const ch = piece.mrz.champs;
   const champs = {};
   for (const [k, f] of Object.entries(r.champs)) champs[k] = { valeur: f.valeur ?? '', etat: f.etat, note: [f.source, f.note].filter(Boolean).join(' — '), ligne: f.ligne };
+  // le texte retenu reproduit la pièce : casse et ponctuation corrigées des défauts de lecture
+  for (const k of ['nom', 'prenoms']) if (champs[k] && champs[k].valeur) champs[k].valeur = texteDocument(champs[k].valeur);
   champs.emetteur = { valeur: ch.emetteur || '', etat: 'vert', note: 'MRZ' };
   return { format: piece.mrz.type, piece: TYPE_PIECE[piece.mrz.type] || (/^P/.test(ch.type) ? 'P' : 'I'), champs, valide: piece.mrz.valide };
 }

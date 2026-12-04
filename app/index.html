@@ -11,16 +11,21 @@
 <body>
 <header id="barre" class="hidden">
   <div class="titre">Voyage UK</div>
-  <nav>
-    <button data-vue="tableau">Tableau de bord</button>
-    <button data-vue="voyageurs">Voyageurs</button>
-    <button data-vue="lot">Dépôt en lot</button>
-    <button data-vue="classes">Classes</button>
-    <button data-vue="reglages">Réglages</button>
+  <nav aria-label="Navigation principale">
+    <button data-vue="tableau"><span class="ico" aria-hidden="true">⌂</span><span>Accueil</span></button>
+    <button data-vue="voyageurs"><span class="ico" aria-hidden="true">☰</span><span>Élèves</span></button>
+    <button data-vue="envois"><span class="ico" aria-hidden="true">✉</span><span>Courriers &amp; docs</span></button>
+    <button data-vue="reglages"><span class="ico" aria-hidden="true">⚙</span><span>Réglages</span></button>
   </nav>
-  <div class="moi"><span id="moi"></span>
-    <button id="btnActualiser" class="petit secondaire" title="Recharger les données partagées">Actualiser</button>
-    <button id="btnQuitter" class="petit secondaire">Se déconnecter</button></div>
+  <button id="btnAide" class="petit secondaire" title="Aide">? Aide</button>
+  <div class="moi">
+    <button id="btnMoi" class="sans-cadre" aria-haspopup="true" aria-expanded="false"><span id="moi"></span></button>
+    <div id="menuMoi" class="hidden" role="menu">
+      <button data-action="compte" role="menuitem">Mon compte</button>
+      <button data-action="actualiser" role="menuitem">Actualiser les données</button>
+      <button data-action="quitter" role="menuitem">Se déconnecter</button>
+    </div>
+  </div>
 </header>
 <main id="contenu"></main>
 <div id="message" class="hidden" role="status"></div>

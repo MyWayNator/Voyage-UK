@@ -1,7 +1,7 @@
 // Lecture des documents sans MRZ : AST (Cerfa 15646*01) et CEAM (modèle européen).
 // Entrée : les lignes du moteur de texte (texte, score, boîte), image déjà remise à l'endroit.
 // Rien n'est validé ici : on propose des valeurs, le prof vérifie et valide.
-import { cle } from './regles.js';
+import { cle, texteDocument } from './regles.js';
 
 const centreY = l => l.boite.reduce((s, q) => s + q[1], 0) / 4;
 const hauteur = l => Math.max(...l.boite.map(q => q[1])) - Math.min(...l.boite.map(q => q[1]));
@@ -19,7 +19,8 @@ export function dateLue(t) {
   return d.getUTCDate() === j ? `${a}-${pad(mo)}-${pad(j)}` : '';
 }
 /** Valeur d'un champ nominatif : points de remplissage retirés, espaces normalisés. */
-const nettoyer = t => String(t || '').replace(/\.{1,}/g, ' ').replace(/[«»"]/g, '').replace(/\s+/g, ' ').replace(/^[\s:;,]+|[\s:;,]+$/g, '').trim();
+// les noms ne contiennent pas de point : ceux lus viennent des pointillés du formulaire
+const nettoyer = t => texteDocument(String(t || '').replace(/\./g, ' ').replace(/[«»"]/g, '').replace(/^[\s:;]+|[\s:;]+$/g, ''));
 /** Un nom plausible : des lettres (accents, tirets, apostrophes, espaces), au moins 2. */
 const nomPlausible = t => /^[\p{L}][\p{L}' ’\-,]+$/u.test(t) && t.replace(/[^\p{L}]/gu, '').length >= 2;
 
@@ -125,7 +126,7 @@ export function lireCeam(lignes) {
   for (const o of ls) {
     const t = sansAccent(o.t);
     const n = (t.match(/^\s*(\d)\s*[.)]?\s*\D/) || [])[1];
-    if (n === '3' && /nom|name/i.test(t)) c.nom = nettoyer(valeurSous(o)).toUpperCase();
+    if (n === '3' && /nom|name/i.test(t)) c.nom = nettoyer(valeurSous(o));
     else if (n === '4' && /pr.nom|given/i.test(t)) c.prenoms = nettoyer(valeurSous(o));
     else if (n === '5' && /naissance|birth/i.test(t)) c.naissance = dateLue(valeurSous(o));
     else if (n === '9' && /expiration|expiry/i.test(t)) c.expiration = dateLue(valeurSous(o));

@@ -4,6 +4,27 @@
 export const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 /** Clé de comparaison des noms : majuscules A-Z seulement (accents, tirets, espaces ignorés). */
 export const cle = s => sansAccent(s).toUpperCase().replace(/Œ/g, 'OE').replace(/Æ/g, 'AE').replace(/[^A-Z]/g, '');
+/**
+ * Texte d'un nom ou de prénoms tel qu'il est écrit sur la pièce, sans les défauts de lecture :
+ *  - casse corrigée mot par mot : un mot surtout en majuscules passe entièrement en majuscules (« PÉRÈs » → « PÉRÈS »,
+ *    « ANAïS » → « ANAÏS ») ; un mot en minuscules avec une majuscule égarée reprend son initiale seule (« ZoÉ » → « Zoé ») ;
+ *  - ponctuation à sa place : une espace après chaque virgule et aucune avant (« Zoé,Anaïs » → « Zoé, Anaïs »),
+ *    pas d'espace autour d'un tiret, espaces simples.
+ * Les lettres, accents, tirets et apostrophes lus ne sont jamais changés.
+ */
+export function texteDocument(t) {
+  let s = String(t ?? '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/\s*,\s*/g, ', ').replace(/\s*-\s*/g, '-').replace(/^[,\s]+|[,\s]+$/g, '');
+  // casse décidée sur tout le champ : écrit en majuscules sur la pièce, ou en minuscules avec initiales
+  const lettres = [...s].filter(c => c.toLowerCase() !== c.toUpperCase());
+  const maj = lettres.filter(c => c !== c.toLowerCase()).length;
+  if (lettres.length && maj >= 0.75 * lettres.length) return s.toUpperCase();
+  return s.replace(/\p{L}+/gu, w => {
+    if (w === w.toLowerCase()) return w;                               // particule en minuscules (de, da…)
+    const l = [...w];
+    return l[0].toUpperCase() + l.slice(1).join('').toLowerCase();     // « ZoÉ » → « Zoé »
+  });
+}
 export const premierPrenom = s => String(s || '').split(/[,\s]+/).filter(Boolean)[0] || '';
 export const fr = iso => iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : (iso || '—');
 const plusMois = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };

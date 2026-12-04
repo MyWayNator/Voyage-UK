@@ -1,0 +1,173 @@
+// Textes de l'aide. Tout est ici pour rester simple à relire et à modifier.
+//   ECRANS     : le « ? » de chaque écran (à quoi il sert, les gestes, le piège à éviter)
+//   queFaire   : le « Que faire ? » de chaque alerte d'un dossier
+//   TACHES     : la page « Je veux… » (étapes + écran où aller)
+//   LEXIQUE, COULEURS
+
+export const ECRANS = {
+  tableau: { titre: 'Accueil', lignes: [
+    'Les trois grands boutons couvrent presque tout : un élève qui apporte ses papiers, un nouvel élève, un PDF de photocopies.',
+    '« À faire maintenant » rassemble les alertes : sauvegarde, échéances proches, pièces changées depuis un envoi.',
+    'Touchez un chiffre pour voir la liste des dossiers correspondants.'],
+    piege: 'Un élève qui apporte ses papiers : passez toujours par son dossier, le rattachement est alors sûr.' },
+  voyageurs: { titre: 'Élèves et adultes', lignes: [
+    'Tapez trois lettres du nom puis Entrée : le premier dossier s\'ouvre.',
+    'Les filtres montrent une classe, les adultes, les dossiers incomplets ou les désistés.',
+    'Les points de couleur, dans l\'ordre : état global, pièce d\'identité, AST, pièce du parent, livret.'],
+    piege: 'Un élève qui n\'apparaît pas n\'est peut-être pas encore inscrit : voyez l\'onglet Inscriptions.' },
+  classes: { titre: 'Inscriptions (listes de classe)', lignes: [
+    'Importez l\'export Pronote des classes concernées : un seul fichier ou une classe à la fois, sans doublon.',
+    'Cochez « inscrit » pour chaque élève qui part : son dossier est créé avec le nom de Pronote, provisoire.',
+    'Décocher un élève qui a déjà des pièces enregistre son désistement ; recocher le réintègre.'],
+    piege: 'Ces listes ne sont pas les voyageurs : seuls les élèves cochés partent. Effacez-les quand les inscriptions sont stables.' },
+  fiche: { titre: 'Dossier d\'un voyageur', lignes: [
+    'En haut, ce qui manque : touchez « Que faire ? » pour savoir comment le régler.',
+    'Tout ce que vous photographiez ici est rattaché à ce voyageur. Ordre conseillé : sa pièce, celle du parent, puis l\'AST (les champs se rempliront tout seuls).',
+    'Les rubriques en ordre sont repliées sur une ligne verte ; touchez-les pour les ouvrir.'],
+    piege: 'Vérifiez toujours le nom et les prénoms avec l\'extrait agrandi de la pièce avant de valider.' },
+  lot: { titre: 'Déposer des documents', lignes: [
+    'Importez un PDF de photocopies ou des photos : chaque pièce lue est proposée pour l\'élève de même date de naissance et de nom proche.',
+    'Vérifiez l\'élève proposé dans la liste de chaque carte, puis validez.',
+    'Une pièce d\'adulte est proposée comme pièce du parent de l\'élève dont l\'AST le nomme.'],
+    piege: 'Les AST se saisissent depuis le dossier de l\'élève, pas ici.' },
+  saisie: { titre: 'Pièce d\'identité', lignes: [
+    'Recopiez exactement ce qui est écrit sur la pièce : majuscules, accents, tirets, virgules entre les prénoms.',
+    'Dates en chiffres : jj/mm/aaaa (les barres se placent toutes seules).'],
+    piege: 'Si une autre pièce est déjà retenue, l\'appli vous demandera laquelle garder.' },
+  ast: { titre: 'Autorisation de sortie (AST)', lignes: [
+    'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies.',
+    'Vérifiez sur l\'image la date « valable jusqu\'au », la case cochée (père, mère…) et la signature, puis cochez « signée ».'],
+    piege: 'Le signataire doit être le parent dont la pièce est jointe ; si son nom diffère de celui de l\'enfant, le livret de famille sera demandé.' },
+  ceam: { titre: 'Carte européenne d\'assurance maladie', lignes: [
+    'Nom, prénoms, date de naissance et expiration sont lus sur la carte et comparés à la pièce d\'identité.',
+    'Un certificat provisoire de remplacement se saisit ici aussi (case à cocher).'],
+    piege: 'Aucun numéro n\'est enregistré : c\'est voulu.' },
+  envois: { titre: 'Courriers & documents officiels', lignes: [
+    '« Pièce à emporter » : une page par élève, avec la pièce qu\'il doit présenter à la frontière.',
+    '« Relance » : une page par dossier incomplet, avec ce qui manque, formulé pour les familles.',
+    'Notez chaque envoi des documents officiels : l\'appli signalera ensuite toute pièce changée.'],
+    piege: 'Les PDF contiennent des données personnelles : imprimez-les puis supprimez les fichiers.' },
+  courrier: { titre: 'Courrier aux familles', lignes: [
+    'Choisissez tous les élèves ou une classe, puis « Télécharger le PDF ».',
+    'Le texte est modifiable et vaut pour tous les profs ; les champs entre accolades sont remplacés pour chaque élève.'],
+    piege: 'Gardez la ligne {piece} (ou {manque}) seule dans son paragraphe.' },
+  reglages: { titre: 'Réglages', lignes: [
+    'Le voyage : dates, responsable, CEAM demandée ou non.',
+    'Ce qu\'on demande : autres documents (fiche sanitaire…) et échéancier.',
+    'Comptes des profs, votre pastille, votre mot de passe, la sauvegarde.'],
+    piege: 'Faites une sauvegarde chaque semaine et rangez-la sur une clé USB.' },
+  motDePasse: { titre: 'Mot de passe', lignes: ['12 caractères au moins. Personne d\'autre ne le connaît : en cas d\'oubli, un administrateur vous en donne un nouveau, provisoire.'] }
+};
+
+/** « Que faire ? » pour une alerte du bilan d'un dossier. */
+export function queFaire(item, p) {
+  const t = item.texte || '';
+  switch (item.cle) {
+    case 'identite':
+      if (/autre pièce reçue est valable/.test(t)) return 'Une autre pièce reçue convient : ouvrez « Autres pièces reçues » dans la rubrique de la pièce d\'identité et touchez « Retenir celle-ci ».';
+      if (/fournir/.test(t)) return 'Photographiez la pièce (carte d\'identité ou passeport) avec « Prendre une photo » en haut du dossier, recto puis verso pour une carte.';
+      if (/avant le retour/.test(t)) return 'La pièce expire avant la fin du voyage : il faut une autre pièce valable (passeport, nouvelle carte). Demandez-la à la famille (courrier de relance).';
+      if (/double nationalité/.test(t)) return 'Deux pièces de nationalités différentes : vérifiez laquelle l\'élève emportera ; elle détermine la section du formulaire Home Office et les formalités d\'entrée.';
+      if (/hors Union/.test(t)) return 'Pièce d\'un pays hors Union européenne : vérifiez s\'il faut un visa ou une ETA pour entrer au Royaume-Uni, et prévenez la famille.';
+      return 'Vérifiez la pièce retenue ; corrigez-la avec « Corriger » ou retenez une autre pièce reçue.';
+    case 'ast':
+      if (/fournir/.test(t)) return 'Demandez l\'AST (Cerfa 15646) remplie et signée par un parent. À réception, photographiez-la depuis ce dossier.';
+      if (/non signée/.test(t)) return 'L\'AST doit être signée : rendez-la à la famille pour signature, puis « Corriger » et cochez « signée ».';
+      if (/avant le retour/.test(t)) return 'L\'AST n\'est pas valable jusqu\'au retour : une nouvelle AST est nécessaire (« Nouvelle AST (refaite) »).';
+      return 'Vérifiez l\'AST : nom de l\'enfant, signataire, date de fin.';
+    case 'parent':
+      if (/sa pièce a été reçue/.test(t)) return 'La pièce du signataire est déjà là : ouvrez « Autres pièces reçues » dans la rubrique du parent et retenez-la.';
+      if (/fournir/.test(t)) return 'Il faut la copie de la pièce d\'identité du parent qui a signé l\'AST. Photographiez-la depuis ce dossier.';
+      if (/plus de 5 ans|étrangère/.test(t)) return 'Cette pièce n\'est pas acceptée pour l\'AST : il faut une pièce valable (française : périmée depuis moins de 5 ans au plus).';
+      if (/moins de 5 ans/.test(t)) return 'Accepté par le Cerfa pour une pièce française périmée depuis moins de 5 ans. Rien à faire, mais restez attentif.';
+      return 'Vérifiez que la pièce retenue est bien celle du parent qui a signé l\'AST.';
+    case 'livret':
+      return 'Le parent signataire ne porte pas exactement le nom de l\'enfant : demandez la copie du livret de famille où figurent les deux, puis « Livret reçu » et cochez la filiation.';
+    case 'ceam':
+      if (/fournir/.test(t)) return 'Demandez la carte européenne d\'assurance maladie (ou un certificat provisoire), puis photographiez-la depuis ce dossier.';
+      if (/avant le retour/.test(t)) return 'La carte expire avant le retour : la famille doit en demander une nouvelle (en ligne, sur le site de l\'Assurance maladie).';
+      return 'Vérifiez que la carte est bien celle de l\'élève (nom, date de naissance).';
+    case 'eta':
+      return /refaire/.test(t) ? 'L\'ETA est liée au numéro du passeport : avec un nouveau passeport, il faut une nouvelle ETA (en ligne), puis cochez-la à nouveau.' : 'Chaque adulte non britannique fait sa demande d\'ETA en ligne, avec le passeport retenu ici, puis coche « ETA obtenue ».';
+    case 'envoi':
+      return 'Cette pièce a changé depuis l\'envoi des documents officiels : envoyez une mise à jour au Home Office et à la compagnie, puis notez le nouvel envoi (Courriers & docs).';
+    case 'refaire':
+      return 'Une fois le document refait et reçu, touchez « Réglé » dans la rubrique Suivi.';
+    default:
+      if (String(item.cle).startsWith('doc-')) return 'Document demandé par l\'établissement : à réception, cochez-le dans la rubrique « Autres documents ».';
+      return null;
+  }
+}
+
+export const TACHES = [
+  { titre: 'Inscrire les élèves qui partent', aller: ['classes'], etapes: [
+    'Exportez de Pronote les classes concernées (Nom, Prénom, Né(e) le, Classe).',
+    'Élèves → Inscriptions → « Choisir le fichier exporté… » puis « Ajouter à l\'annuaire ».',
+    'Cochez « inscrit » pour chaque élève qui part.'] },
+  { titre: 'Un élève m\'apporte ses documents', aller: ['voyageurs'], etapes: [
+    'Élèves : tapez trois lettres de son nom, puis Entrée.',
+    'Dans son dossier : « Prendre une photo » pour chaque document (sa pièce, celle du parent, l\'AST, la CEAM).',
+    'Vérifiez chaque carte de lecture puis validez.'] },
+  { titre: 'Créer le dossier d\'un nouvel élève à partir de sa pièce', aller: ['lot', { nouveau: true }], etapes: [
+    'Accueil → « Nouvel élève : photographier sa pièce ».',
+    'Vérifiez l\'élève proposé (ou « Nouvel élève hors des classes »), puis validez.',
+    'Vous arrivez dans son dossier pour la suite.'] },
+  { titre: 'Saisir une AST', aller: ['voyageurs'], etapes: [
+    'Ouvrez le dossier de l\'élève (les AST se saisissent toujours depuis le dossier).',
+    'Photographiez l\'AST : remplie en ligne, elle est lue ; manuscrite, le formulaire est prérempli d\'après les pièces.',
+    'Vérifiez la date de fin, la case cochée, la signature, puis « Valider et enregistrer ».'] },
+  { titre: 'Un élève a donné une CNI et un passeport', aller: ['voyageurs'], etapes: [
+    'Photographiez les deux : l\'appli propose d\'en retenir une (le passeport, s\'il est valable).',
+    'Seule la pièce retenue figure sur les documents officiels : c\'est celle que l\'élève emportera.',
+    'Pour changer : rubrique de la pièce → « Autres pièces reçues » → « Retenir celle-ci ».'] },
+  { titre: 'Une pièce est perdue ou volée', aller: ['voyageurs'], etapes: [
+    'Dans le dossier, rubrique de la pièce : « Invalider (perte, vol, erreur) » et indiquez le motif.',
+    'Photographiez la nouvelle pièce quand elle arrive.',
+    'Si les documents officiels sont déjà partis, envoyez une mise à jour.'] },
+  { titre: 'Un élève se désiste, ou revient', aller: ['classes'], etapes: [
+    'Élèves → Inscriptions : décochez l\'élève (confirmez le désistement s\'il a des pièces).',
+    'Son dossier est conservé (filtre « Désistés »).',
+    'S\'il revient : recochez-le, il retrouve toutes ses pièces.'] },
+  { titre: 'Relancer les familles dont le dossier est incomplet', aller: ['courrier', { modele: 'relance' }], etapes: [
+    'Courriers & docs → « Relance des documents manquants ».',
+    'Choisissez tous les élèves ou une classe, puis « Télécharger le PDF ».',
+    'Imprimez, distribuez, puis supprimez le fichier.'] },
+  { titre: 'Donner à chaque famille la pièce à emporter', aller: ['courrier', { modele: 'piece' }], etapes: [
+    'Courriers & docs → « Pièce à emporter ».',
+    'Choisissez tous les élèves, une classe, ou ceux qui ont fourni plusieurs pièces.',
+    'Imprimez, distribuez, puis supprimez le fichier.'] },
+  { titre: 'Envoyer les documents officiels', aller: ['envois'], etapes: [
+    'Vérifiez qu\'aucun dossier n\'est incomplet (Accueil).',
+    'Envoyez le formulaire Home Office et la liste de la compagnie.',
+    'Courriers & docs → « Noter un envoi aujourd\'hui » : toute pièce changée ensuite sera signalée.'] },
+  { titre: 'Ajouter un collègue, ou lui redonner un mot de passe', aller: ['reglages'], etapes: [
+    'Réglages → Comptes des profs (administrateurs).',
+    '« Créer le compte » ou « Nouveau mot de passe » : l\'appli affiche un lien, l\'identifiant et un mot de passe provisoire.',
+    'Transmettez-les de vive voix ; le collègue choisira son mot de passe à la première connexion.'] },
+  { titre: 'Faire une sauvegarde', aller: ['reglages', { ancre: 'sauvegarde' }], etapes: [
+    'Réglages → Sauvegarde chiffrée → « Télécharger une sauvegarde » (administrateurs).',
+    'Rangez le fichier sur une clé USB ou un disque personnel : il est illisible sans mot de passe.'] },
+  { titre: 'Présenter l\'appli à des collègues', aller: null, etapes: [
+    'Déconnectez-vous, puis sur l\'écran de connexion : « Essayer avec des données fictives ».',
+    'Tout se passe dans le navigateur, rien n\'est enregistré ; recharger la page efface la démonstration.'] },
+  { titre: 'Après le voyage : tout effacer', aller: ['reglages', { ancre: 'fin' }], etapes: [
+    'Faites une dernière sauvegarde si l\'établissement le demande.',
+    'Réglages → Après le voyage → « Effacer toutes les données », puis videz la corbeille du Drive.'] }
+];
+
+export const LEXIQUE = [
+  ['AST', 'Autorisation de sortie du territoire (Cerfa 15646), signée par un parent, obligatoire pour un mineur qui voyage sans ses parents.'],
+  ['CEAM', 'Carte européenne d\'assurance maladie, pour les soins au Royaume-Uni.'],
+  ['ETA', 'Autorisation électronique de voyage britannique, demandée en ligne par les adultes non britanniques ; liée au passeport.'],
+  ['MRZ', 'Les lignes de caractères en bas des pièces d\'identité, lues par l\'appli et contrôlées par leurs chiffres de contrôle.'],
+  ['Pièce retenue', 'Quand plusieurs pièces d\'une même sorte sont reçues, la seule qui compte (contrôles, documents officiels, courrier) ; les autres restent gardées.'],
+  ['Désisté', 'Élève qui ne part plus : son dossier est conservé, hors des listes, et peut être réintégré.'],
+  ['Inscriptions (annuaire)', 'Les listes de classe importées de Pronote : elles servent à retrouver la classe et à inscrire, pas à définir les voyageurs.'],
+  ['Relais', 'Le petit programme Google qui stocke les données chiffrées ; il ne voit jamais les données en clair.']
+];
+
+export const COULEURS = [
+  ['vert', 'Bon : présent, valable, conforme.'],
+  ['orange', 'Accepté, mais à surveiller (accent douteux, pièce de parent périmée depuis moins de 5 ans, différence d\'orthographe…).'],
+  ['rouge', 'Manquant, refusé ou à corriger.']
+];
