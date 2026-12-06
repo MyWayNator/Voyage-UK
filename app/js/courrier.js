@@ -122,3 +122,72 @@ export async function fabriquer(eleves, voyage, modele, options = {}) {
   }
   return pdf.save();
 }
+
+/**
+ * Liste des élèves du voyage sur UNE page : titre, dates, nombre d'élèves, date d'édition,
+ * puis les élèves par classe (ou alphabétique), numérotés en continu ; deux colonnes et taille réduite si nécessaire.
+ * lignes : [{ classe, nom, prenom, etat?: { ok, attendus } }] déjà triées.
+ */
+export async function listeEleves(lignes, voyage, options = {}) {
+  if (!lib) lib = await import(new URL('../lib/pdf-lib.esm.min.js', import.meta.url).href);
+  const { PDFDocument, StandardFonts, rgb, degrees } = lib;
+  const pdf = await PDFDocument.create();
+  pdf.setTitle('Liste des élèves du voyage');
+  const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const sur = (police, t) => [...String(t ?? '')].map(ch => { try { police.encodeText(ch); return ch; } catch { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); try { police.encodeText(b); return b; } catch { return '?'; } } }).join('');
+  const W = 595.28, H = 841.89, M = 42;
+  const page = pdf.addPage([W, H]);
+  const gris = rgb(0.38, 0.38, 0.38);
+  let y = H - M;
+  const centre = (t, police, taille, couleur = rgb(0, 0, 0)) => { const s = sur(police, t); page.drawText(s, { x: W / 2 - police.widthOfTextAtSize(s, taille) / 2, y: y - taille, size: taille, font: police, color: couleur }); y -= taille * 1.35; };
+  centre(voyage.titre || 'Voyage scolaire', B, 17);
+  centre(`du ${fr(voyage.depart)} au ${fr(voyage.retour)}`, R, 11.5);
+  centre(`${lignes.length} élève${lignes.length > 1 ? 's' : ''}`, B, 12.5);
+  const now = new Date();
+  centre(`Édité le ${fr(now.toISOString().slice(0, 10))} à ${now.toTimeString().slice(0, 5)}${options.etat ? ' · état des dossiers : pièces en ordre / pièces attendues' : ''}`, R, 8.5, gris);
+  y -= 6;
+  page.drawLine({ start: { x: M, y }, end: { x: W - M, y }, thickness: 0.6, color: rgb(0.7, 0.7, 0.7) });
+  y -= 10;
+  // éléments à placer : titres de classe et élèves numérotés en continu
+  const items = [];
+  let derniere = null;
+  lignes.forEach((l, k) => {
+    if (options.parClasse && l.classe !== derniere) { derniere = l.classe; items.push({ titre: `${l.classe || 'Sans classe'} (${lignes.filter(x => x.classe === l.classe).length})` }); }
+    items.push({ n: k + 1, ...l });
+  });
+  const hauteurDispo = y - M - 16;
+  // une ou deux colonnes, taille du texte réduite jusqu'à tenir sur la page
+  // plus grande taille (12 au plus) qui tient sur une page ; deux colonnes si une seule obligerait à écrire trop petit
+  const tailleMax = cols => { for (let t = 12; t >= 6; t -= 0.25) if (Math.ceil(items.length / cols) * t * 1.42 <= hauteurDispo) return t; return 6; };
+  let colonnes = 1, taille = tailleMax(1);
+  if (taille < 9.5) { colonnes = 2; taille = tailleMax(2); }
+  const lh = taille * 1.42, parColonne = Math.ceil(items.length / colonnes), largeur = (W - 2 * M - (colonnes - 1) * 18) / colonnes;
+  items.forEach((it, i) => {
+    const col = Math.floor(i / parColonne), x = M + col * (largeur + 18), yy = y - (i % parColonne) * lh - taille;
+    if (it.titre) { page.drawText(sur(B, it.titre), { x, y: yy, size: taille, font: B, color: rgb(0.18, 0.3, 0.6) }); return; }
+    const num = String(it.n).padStart(2, ' ') + '.';
+    page.drawText(num, { x: x + 18 - R.widthOfTextAtSize(num, taille), y: yy, size: taille, font: R, color: gris });
+    let reste = largeur - 24;
+    let etatTxt = '';
+    if (options.etat && it.etat) { etatTxt = `${it.etat.ok}/${it.etat.attendus}`; reste -= B.widthOfTextAtSize('00/00', taille) + 6; }
+    if (!options.parClasse && it.classe) reste -= R.widthOfTextAtSize(it.classe, taille) + 6;
+    const nom = sur(B, it.nom), espace = taille * 0.5;   // écart large : les lecteurs PDF remplacent Helvetica par des polices un peu plus larges
+    let prenom = sur(R, it.prenom || '');
+    while (B.widthOfTextAtSize(nom, taille) + espace + R.widthOfTextAtSize(prenom, taille) > reste && prenom.length > 2) prenom = prenom.slice(0, -2) + '…';
+    page.drawText(nom, { x: x + 24, y: yy, size: taille, font: B });
+    page.drawText(prenom, { x: x + 24 + B.widthOfTextAtSize(nom, taille) + espace, y: yy, size: taille, font: R });
+    let xd = x + largeur;
+    if (etatTxt) {
+      const complet = it.etat.ok === it.etat.attendus;
+      page.drawText(etatTxt, { x: xd - B.widthOfTextAtSize(etatTxt, taille), y: yy, size: taille, font: B, color: complet ? rgb(0.12, 0.48, 0.24) : rgb(0.7, 0.15, 0.12) });
+      xd -= B.widthOfTextAtSize('00/00', taille) + 8;
+    }
+    if (!options.parClasse && it.classe) page.drawText(sur(R, it.classe), { x: xd - R.widthOfTextAtSize(sur(R, it.classe), taille), y: yy, size: taille, font: R, color: gris });
+  });
+  page.drawText(sur(R, `${voyage.etablissement || ''}${voyage.etablissement ? ' · ' : ''}Document interne : données personnelles, à ne pas diffuser.`), { x: M, y: 24, size: 7.5, font: R, color: gris });
+  if (options.filigrane) {
+    const t = sur(B, options.filigrane), tt = 64, l = B.widthOfTextAtSize(t, tt);
+    page.drawText(t, { x: W / 2 - (l / 2) * Math.cos(Math.PI / 5), y: H / 2 - (l / 2) * Math.sin(Math.PI / 5), size: tt, font: B, color: rgb(0.85, 0.1, 0.1), opacity: 0.22, rotate: degrees(36) });
+  }
+  return pdf.save();
+}

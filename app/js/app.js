@@ -392,8 +392,8 @@ VUES.tableau = c => {
   if (modifies.length) alertes.push(h('div', { class: 'bandeau orange' }, `${modifies.length} pièce(s) ajoutée(s) ou modifiée(s) depuis l'envoi des documents officiels. `,
     h('button', { class: 'petit', onclick: () => afficher('envois') }, 'Voir')));
   const chiffre = (n, texte, etat, filtre) => h('button', { class: 'chiffre', onclick: () => afficher('voyageurs', { filtre }) }, h('b', {}, n), etat ? pt(etat) : null, ' ', texte);
-  ap(c, h('h1', {}, `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`),
-    h('p', { class: 'muted' }, `Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}${resp ? ` · responsable : ${resp.prenom} ${resp.nom}` : ''}`),
+  ap(c, h('h1', {}, v.titre || `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`),
+    h('p', { class: 'muted' }, `${v.titre && v.etablissement ? v.etablissement + ' · ' : ''}Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}${resp ? ` · responsable : ${resp.prenom} ${resp.nom}` : ''}`),
     h('section', {}, h('div', { class: 'grands-boutons' },
       h('button', { onclick: () => { derniereRecherche = ''; afficher('voyageurs'); } }, 'Un élève m\'apporte des documents', h('small', {}, 'Taper quelques lettres de son nom, puis photographier dans son dossier')),
       h('button', { class: 'secondaire', onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce', h('small', {}, 'Le dossier est créé d\'après la pièce, la classe retrouvée dans les listes')),
@@ -488,6 +488,7 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
   const choixClasse = h('select', {}, h('option', { value: '' }, 'Toutes les classes'), classes.map(k => h('option', { value: k }, k)), h('option', { value: '__adultes', selected: adultesSeuls }, 'Adultes'));
   const choixEtat = h('select', {}, [['tous', 'Tous les voyageurs'], ['rouge', 'Incomplets'], ['orange', 'À surveiller'], ['vert', 'Complets'], ['desiste', 'Désistés']].map(([k, t]) => h('option', { value: k, selected: k === filtre }, t)));
   const corps = h('tbody');
+  const avecEtat = h('input', { type: 'checkbox' });
   const COLS = [['identite', 'Pièce'], ['ast', 'AST'], ['parent', 'Parent'], ['livret', 'Livret']];
   const remplir = () => {
     derniereRecherche = recherche.value;
@@ -515,6 +516,9 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
     h('section', {}, recherche, h('div', { class: 'grille' }, h('div', {}, choixClasse), h('div', {}, choixEtat)),
       h('p', { class: 'hint' }, 'Points : global · pièce d\'identité · AST · pièce du parent · livret (si exigé). Entrée ouvre le premier dossier.'),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Nom'), h('th', {}, 'Classe'), h('th', {}, 'Pièces'))), corps),
+      h('div', { class: 'boutons serres', style: 'align-items:center' },
+        h('button', { class: 'secondaire', onclick: () => exporterListe(avecEtat.checked) }, 'Exporter la liste des élèves (PDF)'),
+        h('label', { class: 'case' }, avecEtat, 'avec l\'état des dossiers')),
       h('div', { class: 'boutons' },
         h('button', { onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce'),
         h('button', { class: 'secondaire', onclick: () => nouvelAdulte() }, 'Ajouter un adulte'),
@@ -522,6 +526,23 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
   remplir();
   recherche.focus();
 };
+/** Liste des élèves (pas les adultes ni les désistés) sur une page, par classe puis alphabétique, numérotée en continu. */
+async function exporterListe(avecEtat) {
+  const v = base.voyage;
+  const eleves = voyageurs().filter(p => p.statut === 'eleve')
+    .sort((a, b) => (a.classe || '~').localeCompare(b.classe || '~', 'fr', { numeric: true }) || tri(a, b));
+  if (!eleves.length) return message('Aucun élève inscrit pour le moment.', true);
+  const AUTRES = ['envoi', 'refaire'];
+  const lignes = eleves.map(p => {
+    const items = bilan(p, v).items.filter(i => !AUTRES.includes(i.cle));
+    return { classe: p.classe, nom: p.nom, prenom: p.prenom, etat: { ok: items.filter(i => i.etat !== 'rouge').length, attendus: items.length } };
+  });
+  const octets = await agir('Fabrication du PDF…', () => K.listeEleves(lignes, v, { etat: avecEtat, parClasse: true, filigrane: filigrane() }));
+  if (!octets) return;
+  const a = h('a', { href: URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })), download: `liste-eleves-${new Date().toISOString().slice(0, 10)}.pdf` });
+  document.body.append(a); a.click(); a.remove();
+  message(`Liste de ${eleves.length} élève(s) prête. Document interne : supprimez le fichier après impression.`);
+}
 async function nouvelAdulte() {
   const p = { id: base.nouvelId(), statut: 'adulte', nom: '', prenom: '', naissance: '', sexe: '', classe: '' };
   afficher('fiche', { id: p.id, brouillon: p });
@@ -749,15 +770,16 @@ VUES.courrier = (c, { modele = 'piece' } = {}) => {
 // Formulaires communs
 // =====================================================================
 function formVoyage(v) {
+  const ti = champTexte('Nom du voyage (titre des listes)', { value: v.titre || '', placeholder: 'ex. Voyage Normandie-Londres' });
   const et = champTexte('Établissement', { value: v.etablissement }), vi = champTexte('Ville', { value: v.ville });
   const dep = champDate(v.depart), ret = champDate(v.retour);
   const marge = h('input', { type: 'text', inputmode: 'numeric', value: v.margeMois ?? 3 });
   return {
-    bloc: h('div', { class: 'grille' }, et.bloc, vi.bloc, h('div', {}, h('label', {}, 'Départ'), dep), h('div', {}, h('label', {}, 'Retour'), ret),
+    bloc: h('div', { class: 'grille' }, ti.bloc, et.bloc, vi.bloc, h('div', {}, h('label', {}, 'Départ'), dep), h('div', {}, h('label', {}, 'Retour'), ret),
       h('div', {}, h('label', {}, 'Marge de validité après le retour (mois)'), marge)),
     lire: () => {
       if (!dep.value || !ret.value || ret.value < dep.value) throw new Error('Dates du voyage incorrectes.');
-      return { etablissement: et.entree.value.trim(), ville: vi.entree.value.trim(), depart: dep.value, retour: ret.value, margeMois: Math.max(0, parseInt(marge.value, 10) || 0) };
+      return { titre: ti.entree.value.trim(), etablissement: et.entree.value.trim(), ville: vi.entree.value.trim(), depart: dep.value, retour: ret.value, margeMois: Math.max(0, parseInt(marge.value, 10) || 0) };
     }
   };
 }

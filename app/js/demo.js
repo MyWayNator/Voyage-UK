@@ -121,7 +121,7 @@ export async function demarrerDemo(etat = () => {}) {
   etat('Création du voyage fictif…');
   const depart = new Date(Date.now() + 75 * 864e5).toISOString().slice(0, 10);
   const retour = new Date(Date.now() + 81 * 864e5).toISOString().slice(0, 10);
-  await base.creerVoyage({ etablissement: 'Collège fictif Jean Exemple', ville: 'Exempleville', depart, retour, responsable: 'mexemple' }, { nom: 'DÉMO', prenom: 'Camille' });
+  await base.creerVoyage({ titre: 'Voyage scolaire en Angleterre (démonstration)', etablissement: 'Collège fictif Jean Exemple', ville: 'Exempleville', depart, retour, responsable: 'mexemple' }, { nom: 'DÉMO', prenom: 'Camille' });
   base.voyage.comptes = PROFS_DEMO.map(([id, nom, prenom, role], k) => ({ id, nom, prenom, role, couleur: ['#2f5fb3', '#1e7a3c', '#9a6200', '#8e3fb0'][k] }));
   base.voyage.documents = base.voyage.documents.map(d => ({ ...d, actif: d.id === 'sanitaire' }));
   etat('Création des dossiers fictifs…');
