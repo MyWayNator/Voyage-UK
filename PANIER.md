@@ -3,7 +3,9 @@
 Propositions de modifications de l'appli, mises de côté pour une mise à jour groupée.
 Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vide le panier »).
 
-*Panier vide.* Dernière mise à jour groupée : 11/12/2026 (éléments 1 à 5, voir plus bas).
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 11/12/2026 | Mode clair / sombre / système, avec une charte graphique adaptée | Choix « Clair », « Sombre » ou « Comme l'appareil » (par défaut), retenu sur chaque appareil. Charte graphique à définir ensemble (couleurs, contrastes, lisibilité des états vert / orange / rouge dans les deux modes). Détails à compléter après discussion. |
 
 ## Rappels pour David (rien à coder)
 
