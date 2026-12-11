@@ -1170,8 +1170,12 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
 VUES.ceam = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
   const p = structuredClone(base.personnes.get(id));
   const corriger = mode === 'corriger' && p.ceam;
-  const a = corriger ? p.ceam : (lecture || {});
+  const a = corriger ? p.ceam : { ...(lecture || {}) };
   const cmp = D.comparerCeam(a, p.identite);
+  // champ non lu sur la carte : repris de la pièce d'identité retenue, en orange, à vérifier
+  if (lecture && !corriger && p.identite) for (const [k, depuis] of [['nom', p.identite.nom], ['prenoms', p.identite.prenoms], ['naissance', p.identite.naissance]]) {
+    if (!a[k] && depuis) { a[k] = depuis; cmp.etats[k] = 'orange'; cmp.notes[k] = 'non lu sur la carte : repris de la pièce d\'identité, à vérifier'; }
+  }
   const champ = (lib, k, type = 'text') => {
     const i = type === 'date' ? champDate(a[k]) : h('input', { type, value: a[k] || '' });
     const point = pt(lecture || corriger ? cmp.etats[k] : null);
