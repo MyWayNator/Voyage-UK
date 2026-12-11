@@ -155,3 +155,10 @@ details.que-faire p { background: var(--sel); border-radius: 6px; padding: 8px 1
 dl.lexique dt { font-weight: 700; margin-top: 8px; } dl.lexique dd { margin: 2px 0 0 0; color: var(--muted); }
 .carte.rubrique { padding: 12px 14px; }
 .carte.rubrique ol { margin: 10px 0 4px; padding-left: 22px; } .carte.rubrique li { margin: 4px 0; }
+/* écran de vérification */
+.tableau-large { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+table.controle { font-size: .82rem; min-width: 1200px; }
+table.controle th { position: sticky; top: 0; background: var(--card); white-space: nowrap; }
+table.controle td { padding: 5px 4px; }
+td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; }
+td.verif.ok { color: var(--ok); font-weight: 600; } td.verif.a_revoir { color: var(--warn); font-weight: 600; } td.verif.jamais { color: var(--muted); }

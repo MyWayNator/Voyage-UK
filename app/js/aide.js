@@ -22,9 +22,16 @@ export const ECRANS = {
     piege: 'Ces listes ne sont pas les voyageurs : seuls les élèves cochés partent. Effacez-les quand les inscriptions sont stables.' },
   fiche: { titre: 'Dossier d\'un voyageur', lignes: [
     'En haut, ce qui manque : touchez « Que faire ? » pour savoir comment le régler.',
-    'Tout ce que vous photographiez ici est rattaché à ce voyageur. Ordre conseillé : sa pièce, celle du parent, puis l\'AST (les champs se rempliront tout seuls).',
+    'Tout ce que vous photographiez ici est rattaché à ce voyageur. Une carte au nom et prénom de l\'élève est la sienne ; une autre carte est celle d\'un parent, rangée dans « père » ou « mère » d\'après le sexe indiqué.',
+    'Ordre conseillé : sa pièce, celles des parents, puis l\'AST : les champs se rempliront tout seuls, et le signataire sera retrouvé parmi les parents.',
     'Les rubriques en ordre sont repliées sur une ligne verte ; touchez-les pour les ouvrir.'],
     piege: 'Vérifiez toujours le nom et les prénoms avec l\'extrait agrandi de la pièce avant de valider.' },
+  verification: { titre: 'Vérification des dossiers', lignes: [
+    'Une ligne par voyageur, avec tout ce qui a été retenu : comparez-la au dossier papier, puis touchez « Vérifié ».',
+    'Tout prof peut vérifier, même un dossier déjà vérifié : la dernière vérification est retenue, leur nombre est affiché.',
+    'Un dossier modifié depuis sa dernière vérification repasse « à revérifier ».',
+    'Les deux PDF (tableau récapitulatif, fiches de contrôle) suivent la sélection et l\'ordre affichés.'],
+    piege: 'Écran pensé pour un ordinateur : sur téléphone, le tableau défile de côté.' },
   lot: { titre: 'Déposer des documents', lignes: [
     'Importez un PDF de photocopies ou des photos : chaque pièce lue est proposée pour l\'élève de même date de naissance et de nom proche.',
     'Vérifiez l\'élève proposé dans la liste de chaque carte, puis validez.',
@@ -76,8 +83,9 @@ export function queFaire(item, p) {
       if (/avant le retour/.test(t)) return 'L\'AST n\'est pas valable jusqu\'au retour : une nouvelle AST est nécessaire (« Nouvelle AST (refaite) »).';
       return 'Vérifiez l\'AST : nom de l\'enfant, signataire, date de fin.';
     case 'parent':
-      if (/sa pièce a été reçue/.test(t)) return 'La pièce du signataire est déjà là : ouvrez « Autres pièces reçues » dans la rubrique du parent et retenez-la.';
-      if (/fournir/.test(t)) return 'Il faut la copie de la pièce d\'identité du parent qui a signé l\'AST. Photographiez-la depuis ce dossier.';
+      if (/sa pièce a été reçue/.test(t)) return 'La pièce du signataire est déjà là : ouvrez « Autres pièces reçues » dans la rubrique du père, de la mère ou de l\'autre responsable, et retenez-la.';
+      if (/signataire de l'AST est/.test(t)) return 'Les pièces reçues ne sont pas celles du parent qui a signé l\'AST : demandez la pièce du signataire, ou vérifiez le nom du signataire saisi sur l\'AST.';
+      if (/fournir/.test(t)) return 'Il faut la copie de la pièce d\'identité du parent qui a signé l\'AST. Photographiez-la depuis ce dossier : l\'appli la range dans « père » ou « mère » d\'après la carte.';
       if (/plus de 5 ans|étrangère/.test(t)) return 'Cette pièce n\'est pas acceptée pour l\'AST : il faut une pièce valable (française : périmée depuis moins de 5 ans au plus).';
       if (/moins de 5 ans/.test(t)) return 'Accepté par le Cerfa pour une pièce française périmée depuis moins de 5 ans. Rien à faire, mais restez attentif.';
       return 'Vérifiez que la pièce retenue est bien celle du parent qui a signé l\'AST.';
@@ -136,6 +144,10 @@ export const TACHES = [
     'Courriers & docs → « Pièce à emporter ».',
     'Choisissez tous les élèves, une classe, ou ceux qui ont fourni plusieurs pièces.',
     'Imprimez, distribuez, puis supprimez le fichier.'] },
+  { titre: 'Vérifier les dossiers avec le dossier papier', aller: ['verification'], etapes: [
+    'Élèves → Vérification (sur ordinateur de préférence).',
+    'Imprimez le « Tableau récapitulatif » pour pointer au stylo, ou les « Fiches de contrôle » (une page par voyageur).',
+    'Après contrôle, touchez « Vérifié » sur la ligne : un dossier modifié ensuite repassera « à revérifier ».'] },
   { titre: 'Envoyer les documents officiels', aller: ['envois'], etapes: [
     'Vérifiez qu\'aucun dossier n\'est incomplet (Accueil).',
     'Envoyez le formulaire Home Office et la liste de la compagnie.',

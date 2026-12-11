@@ -191,3 +191,108 @@ export async function listeEleves(lignes, voyage, options = {}) {
   }
   return pdf.save();
 }
+
+// ---------- documents de contrôle (vérification des dossiers) ----------
+async function outilsPdf() {
+  if (!lib) lib = await import(new URL('../lib/pdf-lib.esm.min.js', import.meta.url).href);
+  const { PDFDocument, StandardFonts, rgb, degrees } = lib;
+  const pdf = await PDFDocument.create();
+  const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const sur = (police, t) => [...String(t ?? '')].map(ch => { try { police.encodeText(ch); return ch; } catch { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); try { police.encodeText(b); return b; } catch { return '?'; } } }).join('');
+  const couper = (police, t, taille, largeur) => { let s = sur(police, t); while (s.length > 1 && police.widthOfTextAtSize(s, taille) > largeur) s = s.slice(0, -2) + '…'; return s; };
+  const filigrane = (page, texte, W, H) => { if (!texte) return; const t = sur(B, texte), tt = 64, l = B.widthOfTextAtSize(t, tt);
+    page.drawText(t, { x: W / 2 - (l / 2) * Math.cos(Math.PI / 5), y: H / 2 - (l / 2) * Math.sin(Math.PI / 5), size: tt, font: B, color: rgb(0.85, 0.1, 0.1), opacity: 0.2, rotate: degrees(36) }); };
+  return { pdf, R, B, rgb, sur, couper, filigrane };
+}
+const PIED_CONTROLE = 'Document de contrôle interne — données personnelles — à détruire après le voyage';
+const edition = () => { const d = new Date(); return `Édité le ${fr(d.toISOString().slice(0, 10))} à ${d.toTimeString().slice(0, 5)}`; };
+
+/** Tableau récapitulatif, A4 paysage : une ligne par voyageur, regroupés par classe (ou alphabétique), case à cocher en bout de ligne. */
+export async function tableauControle(lignes, voyage, options = {}) {
+  const { pdf, R, B, rgb, sur, couper, filigrane } = await outilsPdf();
+  pdf.setTitle('Tableau de contrôle des dossiers');
+  const W = 841.89, H = 595.28, M = 26, T = 7.4, LH = 11.2;
+  const COLS = [['N°', 20], ['Nom et prénoms (tels qu\'écrits sur la pièce)', 148], ['Classe', 32], ['Né(e) le', 46], ['Pièce', 44], ['N° de la pièce', 66], ['Expire', 46],
+    ['AST : signataire, fin', 112], ['Parent signataire, expire', 112], ['Livret', 42], ['CEAM', 46], ['Autres', 30], ['État', 48], ['Vu', 16]];
+  const larg = COLS.reduce((s, c) => s + c[1], 0), k = (W - 2 * M) / larg;
+  const gris = rgb(0.4, 0.4, 0.4);
+  let page, y, n = 0, pageNo = 0;
+  const pages = [];
+  const nouvellePage = () => {
+    page = pdf.addPage([W, H]); pages.push(page); pageNo++;
+    y = H - M;
+    page.drawText(sur(B, `${voyage.titre || 'Voyage scolaire'} — contrôle des dossiers`), { x: M, y: y - 12, size: 12, font: B });
+    const t = `du ${fr(voyage.depart)} au ${fr(voyage.retour)} · ${lignes.filter(l => l.statut === 'eleve').length} élèves, ${lignes.filter(l => l.statut !== 'eleve').length} adultes · ${edition()}`;
+    page.drawText(sur(R, t), { x: W - M - R.widthOfTextAtSize(sur(R, t), 8), y: y - 11, size: 8, font: R, color: gris });
+    y -= 26;
+    let x = M;
+    page.drawRectangle({ x: M, y: y - 3, width: W - 2 * M, height: LH + 1, color: rgb(0.9, 0.92, 0.96) });
+    for (const [lib, l] of COLS) { page.drawText(couper(B, lib, T, l * k - 3), { x: x + 2, y: y, size: T, font: B }); x += l * k; }
+    y -= LH + 2;
+  };
+  nouvellePage();
+  let classe = null;
+  for (const l of lignes) {
+    if (y < M + 26) nouvellePage();
+    if (options.parClasse && l.classeTitre !== classe) {
+      classe = l.classeTitre;
+      if (y < M + 40) nouvellePage();
+      page.drawText(sur(B, classe), { x: M + 2, y: y, size: 8.5, font: B, color: rgb(0.18, 0.3, 0.6) }); y -= LH;
+    }
+    n++;
+    const vals = [String(n), l.nomComplet, l.classe, l.naissance, l.piece, l.numero, l.expire, l.ast, l.parent, l.livret, l.ceam, l.docs, l.etatTexte, ''];
+    let x = M;
+    vals.forEach((v, i) => {
+      const w = COLS[i][1] * k;
+      if (i === 13) page.drawRectangle({ x: x + 3, y: y - 1.5, width: 8, height: 8, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.7 });
+      else page.drawText(couper(i === 1 ? B : R, v, T, w - 3), { x: x + 2, y, size: T, font: i === 1 ? B : R, color: i === 12 && l.etat === 'rouge' ? rgb(0.7, 0.15, 0.12) : i === 12 && l.etat === 'orange' ? rgb(0.6, 0.38, 0) : rgb(0, 0, 0) });
+      x += w;
+    });
+    page.drawLine({ start: { x: M, y: y - 3.2 }, end: { x: W - M, y: y - 3.2 }, thickness: 0.3, color: rgb(0.82, 0.82, 0.82) });
+    y -= LH;
+  }
+  pages.forEach((pg, i) => {
+    pg.drawText(sur(R, `${PIED_CONTROLE} · page ${i + 1}/${pages.length}`), { x: M, y: 14, size: 7, font: R, color: gris });
+    filigrane(pg, options.filigrane, W, H);
+  });
+  return pdf.save();
+}
+
+/** Fiche de contrôle par voyageur (une page chacune) : blocs avec case ☐ et « Vérifié par … le … ». */
+export async function fichesControle(fiches, voyage, options = {}) {
+  const { pdf, R, B, rgb, sur, filigrane } = await outilsPdf();
+  pdf.setTitle('Fiches de contrôle des dossiers');
+  const W = 595.28, H = 841.89, M = 48, gris = rgb(0.4, 0.4, 0.4);
+  for (const f of fiches) {
+    const page = pdf.addPage([W, H]);
+    let y = H - M;
+    const txt = (t, { police = R, taille = 10, x = M, couleur = rgb(0, 0, 0) } = {}) => { page.drawText(sur(police, t), { x, y: y - taille, size: taille, font: police, color: couleur }); };
+    txt(`${voyage.titre || 'Voyage scolaire'} — fiche de contrôle`, { police: B, taille: 9, couleur: gris });
+    const ed = edition(); page.drawText(sur(R, ed), { x: W - M - R.widthOfTextAtSize(sur(R, ed), 8), y: y - 8, size: 8, font: R, color: gris });
+    y -= 22;
+    txt(f.titre, { police: B, taille: 15 }); y -= 20;
+    txt(f.sousTitre, { taille: 10, couleur: gris }); y -= 22;
+    for (const bloc of f.blocs) {
+      const hauteur = 18 + bloc.lignes.length * 13.5 + 6;
+      if (y - hauteur < M + 60) break;
+      page.drawRectangle({ x: M, y: y - hauteur, width: W - 2 * M, height: hauteur, borderColor: rgb(0.75, 0.75, 0.75), borderWidth: 0.7 });
+      page.drawRectangle({ x: W - M - 22, y: y - 20, width: 11, height: 11, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.8 });
+      page.drawText(sur(B, bloc.titre), { x: M + 8, y: y - 16, size: 10.5, font: B, color: bloc.etat === 'rouge' ? rgb(0.7, 0.15, 0.12) : bloc.etat === 'orange' ? rgb(0.6, 0.38, 0) : rgb(0, 0, 0) });
+      let yy = y - 32;
+      for (const [k, v] of bloc.lignes) {
+        page.drawText(sur(R, k), { x: M + 14, y: yy, size: 9.5, font: R, color: gris });
+        page.drawText(sur(B, v || '—'), { x: M + 150, y: yy, size: 9.5, font: B });
+        yy -= 13.5;
+      }
+      y -= hauteur + 8;
+    }
+    if (f.alertes.length) {
+      txt('Alertes du dossier :', { police: B, taille: 9.5 }); y -= 14;
+      for (const a of f.alertes.slice(0, 8)) { txt(`– ${a}`, { taille: 8.5, x: M + 8 }); y -= 12; }
+    }
+    page.drawText(sur(R, 'Vérifié par ____________________________   le ____ / ____ / ________'), { x: M, y: M + 18, size: 10, font: R });
+    page.drawText(sur(R, PIED_CONTROLE), { x: M, y: 20, size: 7, font: R, color: gris });
+    filigrane(page, options.filigrane, W, H);
+  }
+  return pdf.save();
+}

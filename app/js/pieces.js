@@ -1,9 +1,9 @@
 // Plusieurs pièces d'une même sorte (pièce d'identité, AST, pièce du parent) : toutes sont gardées,
 // une seule est « retenue » (p.identite, p.ast, p.parent) ; les autres vont dans p.autres[type].
 // Seule la pièce retenue compte pour les contrôles et les documents officiels. Rien n'est effacé.
-import { cle, validiteVoyageur, validiteParent } from './regles.js';
+import { cle, validiteVoyageur, validiteParent, PARENTS } from './regles.js';
 
-export const SORTES = { identite: 'pièce d\'identité', ast: 'AST', parent: 'pièce du parent', ceam: 'CEAM' };
+export const SORTES = { identite: 'pièce d\'identité', ast: 'AST', pere: 'pièce du père', mere: 'pièce de la mère', tuteur: 'pièce de l\'autre responsable', parent: 'pièce du parent', ceam: 'CEAM' };
 const num = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2));
 const maintenant = () => new Date().toISOString();
@@ -39,14 +39,8 @@ export function recommander(type, a, b, p, v) {
     if (ok(a) !== ok(b)) return { choix: ok(a) ? 'a' : 'b', raison: 'seule AST signée et valable jusqu\'au retour' };
     return { choix: 'b', raison: 'AST la plus récente' };
   }
-  // pièce du parent : celle du signataire de l'AST retenue, puis la valable, puis la plus récente
-  const sig = p.ast && p.ast.signataireNom;
-  if (sig) {
-    const ma = cle(a.nom) === cle(sig), mb = cle(b.nom) === cle(sig);
-    if (ma !== mb) return { choix: ma ? 'a' : 'b', raison: `pièce du signataire de l'AST (${sig})` };
-  }
-  const va = validiteParent(a, v).etat !== 'rouge', vb = validiteParent(b, v).etat !== 'rouge';
-  if (va !== vb) return { choix: va ? 'a' : 'b', raison: 'seule pièce acceptable pour l\'AST' };
+  // pièce d'un parent (père, mère, autre responsable) : celle qui expire le plus tard
+  if ((a.expiration || '') !== (b.expiration || '')) return { choix: (a.expiration || '') > (b.expiration || '') ? 'a' : 'b', raison: 'expire le plus tard' };
   return { choix: plusRecente(b, a) ? 'b' : 'a', raison: 'la plus récente' };
 }
 
@@ -97,12 +91,17 @@ export function invalider(p, type, id, motif, par) {
   if (!x) return false;
   marque(x); return true;
 }
-/** Après un changement d'AST : si une seule autre pièce de parent correspond au signataire, elle est retenue. */
-export function ajusterParent(p) {
-  const sig = p.ast && p.ast.signataireNom;
-  if (!sig || (p.parent && cle(p.parent.nom) === cle(sig))) return null;
-  const c = autres(p, 'parent').filter(x => !x.invalide && cle(x.nom) === cle(sig));
-  if (c.length !== 1) return null;
-  retenir(p, 'parent', c[0].uid);
-  return c[0];
+/**
+ * Reprise des dossiers d'avant le 11/12/2026 : l'unique « pièce du parent » va dans père ou mère selon son sexe
+ * (autre responsable si le sexe n'est pas indiqué). Renvoie true si le dossier a changé.
+ */
+export function migrerParents(p) {
+  if (!p.parent && !((p.autres || {}).parent || []).length) return false;
+  const place = x => x.sexe === 'M' ? 'pere' : x.sexe === 'F' ? 'mere' : 'tuteur';
+  const toutes = [p.parent, ...((p.autres || {}).parent || [])].filter(Boolean);
+  // la pièce retenue d'abord, puis les autres : chacune occupe son emplacement s'il est libre (sauf pièce invalidée)
+  for (const x of toutes) { const t = place(x); if (!p[t] && !x.invalide) p[t] = x; else ranger(p, t, x); }
+  delete p.parent; if (p.autres) delete p.autres.parent;
+  return toutes.length > 0;
 }
+export { PARENTS };

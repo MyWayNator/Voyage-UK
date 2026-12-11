@@ -35,6 +35,19 @@ export const pire = etats => etats.reduce((a, b) => ORDRE[b] > ORDRE[a] ? b : a,
 export const UE = new Set(['AUT', 'BEL', 'BGR', 'HRV', 'CYP', 'CZE', 'DNK', 'EST', 'FIN', 'FRA', 'D', 'DEU', 'GRC', 'HUN', 'IRL', 'ITA', 'LVA', 'LTU', 'LUX', 'MLT', 'NLD', 'POL', 'PRT', 'ROU', 'SVK', 'SVN', 'ESP', 'SWE']);
 const autresPieces = (p, type) => [...((p.autres || {})[type] || [])].filter(x => !x.invalide);
 
+// pièces des responsables légaux gardées dans le dossier de l'élève
+export const PARENTS = ['pere', 'mere', 'tuteur'];
+export const LIBELLE_PARENT = { pere: 'père', mere: 'mère', tuteur: 'autre responsable' };
+/**
+ * Pièce du parent signataire : celle des trois (père, mère, autre responsable) dont le nom est celui du signataire de l'AST.
+ * Sans AST : la première pièce de parent présente. Renvoie { type, piece } ou null.
+ */
+export function signataire(p) {
+  const presentes = PARENTS.filter(t => p[t]).map(t => ({ type: t, piece: p[t] }));
+  const sig = p.ast && p.ast.signataireNom;
+  if (!sig) return presentes[0] || null;
+  return presentes.find(x => cle(x.piece.nom) === cle(sig) || (x.piece.prenoms && p.ast.signatairePrenoms && cle(x.piece.nom + x.piece.prenoms) === cle(sig + p.ast.signatairePrenoms))) || null;
+}
 export const TYPES_PIECE = { TD1: 'CNI (nouveau modèle)', FRCNI: 'CNI (ancien modèle)', TD3: 'Passeport', TD2: 'Titre (TD2)', manuel: 'Saisie manuelle' };
 
 /** Validité d'une pièce de voyageur : valable jusqu'au retour, orange si elle expire peu après. */
@@ -98,16 +111,18 @@ export function bilan(p, v) {
       add('ast', 'Autorisation de sortie (AST)', pire(etats), notes.join(' ; '));
     }
     // pièce d'identité du parent signataire
-    const pp = p.parent;
-    if (!pp) add('parent', 'Pièce du parent signataire', 'rouge', 'à fournir');
-    else {
+    const sg = signataire(p), pp = sg && sg.piece;
+    const presentes = PARENTS.filter(t => p[t]);
+    if (!pp) {
+      if (a && a.signataireNom && presentes.length) {
+        // des pièces de parents existent, mais aucune n'est celle du signataire de l'AST
+        const ailleurs = PARENTS.some(t => autresPieces(p, t).some(x => cle(x.nom) === cle(a.signataireNom)));
+        add('parent', 'Pièce du parent signataire', 'rouge', `le signataire de l'AST est ${a.signataireNom} : ${ailleurs ? 'sa pièce a été reçue, la retenir' : 'fournir sa pièce'} (reçu : ${presentes.map(t => LIBELLE_PARENT[t]).join(', ')})`);
+      } else add('parent', 'Pièce du parent signataire', 'rouge', 'à fournir');
+    } else {
       const val = validiteParent(pp, v);
-      const etats = [val.etat], notes = [`${pp.nom} ${premierPrenom(pp.prenoms)} — ${val.texte}`];
-      if (a && a.signataireNom && cle(a.signataireNom) !== cle(pp.nom)) {
-        etats.push('orange');
-        const autre = autresPieces(p, 'parent').find(x => cle(x.nom) === cle(a.signataireNom));
-        notes.push(`le signataire de l'AST est ${a.signataireNom}${autre ? ' : sa pièce a été reçue, la retenir' : ' : fournir sa pièce'}`);
-      }
+      const etats = [val.etat], notes = [`${pp.nom} ${premierPrenom(pp.prenoms)} (${LIBELLE_PARENT[sg.type]}) — ${val.texte}`];
+      if (!a) notes.push('signataire à confirmer par l\'AST');
       if (etatChamps(pp) === 'rouge') { etats.push('rouge'); notes.push('champs à corriger'); }
       add('parent', 'Pièce du parent signataire', pire(etats), notes.join(' ; '));
     }
@@ -147,4 +162,20 @@ export function bilan(p, v) {
   }
   for (const r of p.aRefaire || []) add('refaire', 'À refaire', 'rouge', r.motif);
   return { items, etat: pire(items.map(i => i.etat)) };
+}
+
+// ---------- vérification des dossiers ----------
+/** Empreinte de ce qui compte dans un dossier : si elle change après une vérification, le dossier est à revérifier. */
+export function empreinteDossier(p) {
+  const pc = x => x ? [x.uid, x.nom, x.prenoms, x.naissance, x.numero, x.expiration, x.nationalite, x.piece] : null;
+  const t = JSON.stringify([p.statut, p.classe, pc(p.identite), p.ast ? [p.ast.uid, p.ast.signataireNom, p.ast.signatairePrenoms, p.ast.finValidite, p.ast.signee, p.ast.enfantNom] : null,
+    ...PARENTS.map(k => pc(p[k])), p.livret ? !!p.livret.deuxNoms : null, p.ceam ? [p.ceam.uid, p.ceam.expiration, p.ceam.nom] : null, Object.keys(p.docs || {}).sort(), p.eta ? [p.eta.obtenue, p.eta.numeroPiece] : null]);
+  let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+/** État de vérification : 'jamais', 'ok' ou 'a_revoir' (dossier changé depuis la dernière vérification). */
+export function etatVerification(p) {
+  const v = p.verification;
+  if (!v || !v.nombre) return 'jamais';
+  return v.empreinte === empreinteDossier(p) ? 'ok' : 'a_revoir';
 }

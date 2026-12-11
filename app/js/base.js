@@ -4,6 +4,7 @@
 //   p-<uuid>    → dossier d'un voyageur (chiffré avec la clé du voyage)
 //   annuaire    → élèves des classes concernées (Pronote), avec la case « inscrit » ; pas des voyageurs
 import * as C from './coffre.js';
+import { migrerParents } from './pieces.js';
 
 export const VOYAGE_DEFAUT = {
   etablissement: '', ville: '',
@@ -80,7 +81,7 @@ export class Base {
         if (f.nom === 'cle-' + this.id) this.maCle = JSON.parse(f.contenu);
         else if (f.nom === 'voyage') this.voyage = { ...VOYAGE_DEFAUT, ...await C.dechiffrer(this.cle, f.nom, f.contenu) };
         else if (f.nom === 'annuaire') this.annuaire = await C.dechiffrer(this.cle, f.nom, f.contenu);
-        else if (f.nom.startsWith('p-')) { const p = await C.dechiffrer(this.cle, f.nom, f.contenu); this.personnes.set(p.id, p); }
+        else if (f.nom.startsWith('p-')) { const p = await C.dechiffrer(this.cle, f.nom, f.contenu); migrerParents(p); this.personnes.set(p.id, p); }
       } catch (e) { this.illisibles.push(f.nom); }
     }
   }
