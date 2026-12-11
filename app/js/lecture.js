@@ -1,11 +1,12 @@
-// Lecture des pièces : MRZ (fastmrz), texte imprimé (PP-OCR), rapprochement — repris de test-lecture-v4.
+// Lecture des pièces : MRZ (fastmrz), texte imprimé (PP-OCR), rapprochement.
 // Les moteurs sont chargés au premier document puis restent en cache du navigateur.
 // Les images ne quittent jamais l'appareil et ne sont pas conservées.
 /* global FastMRZ, PPOCR, Rapprochement, ort */
 import { texteDocument } from './regles.js';
 
-const LIB2 = new URL('../test-lecture-v2/lib/', location.href).href;
-const LIB3 = new URL('../test-lecture-v3/lib/', location.href).href;
+// moteurs et modèles de lecture (OpenCV, ONNX Runtime, fastmrz, PP-OCR, pdf.js) : app/lib/moteur, avec leurs licences
+const LIB2 = new URL('../lib/moteur/', import.meta.url).href;
+const LIB3 = LIB2;
 let moteur = null, pdfjs = null;
 
 function chargerScript(url) {

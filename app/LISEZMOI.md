@@ -33,6 +33,10 @@ Ce que fait cette version :
 - **navigation en quatre onglets** : Accueil, Élèves (voyageurs et inscriptions), Courriers & docs, Réglages ; sur téléphone en bas de l'écran ; sur ordinateur, liste des élèves à côté de la fiche ;
 - **fiche réorganisée** : ce qui manque en haut, rubriques complètes repliées ;
 - **aide intégrée** : « ? » sur chaque écran, « Que faire ? » sur chaque alerte, page « Je veux… » (textes dans `js/aide.js`) ;
+- **pièces de la famille** dans le dossier de l'élève : élève, père, mère, autre responsable ; une carte au nom et prénom de l'élève est la sienne, une autre va dans « père » ou « mère » d'après le sexe indiqué ; le signataire de l'AST est retrouvé parmi eux ;
+- **vérification des dossiers** (onglet Élèves → Vérification) : une ligne par voyageur, bouton « Vérifié » (dernière vérification retenue, nombre compté, « à revérifier » si le dossier change), tableau récapitulatif et fiches de contrôle en PDF ;
+- **liste des élèves en PDF** (une page, par classe, numérotée, état des dossiers en option) ;
+- **diagnostic de lecture anonymisé** sur chaque carte de lecture, pour régler la lecture sur de vrais documents ;
 - tableau de bord des pièces manquantes ;
 - sauvegarde chiffrée, restauration, effacement de fin de voyage.
 
@@ -105,4 +109,4 @@ Aucun nom ni mot de passe ne se retrouve en clair dans ce que stocke le relais.
 
 ## Bibliothèques incluses
 - `lib/pdf-lib.esm.min.js` : pdf-lib 1.17.1 (licence MIT), pour fabriquer le courrier aux familles.
-- `moteur/` et `../test-lecture-v2/lib`, `../test-lecture-v3/lib` : moteurs de lecture (voir les NOTICE de ces dossiers).
+- `moteur/` (programmes de lecture) et `lib/moteur/` (OpenCV, ONNX Runtime, modèles fastmrz et PP-OCR, pdf.js) : voir `lib/moteur/NOTICE.md`, `NOTICE-ppocr.md` et les fichiers LICENSE..
