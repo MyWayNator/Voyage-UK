@@ -18,7 +18,7 @@ L'appli est dans [`app/`](app/).
 Appli : https://mywaynator.github.io/Voyage-UK/app/
 
 Les pages de test de faisabilité (Nuage, relais, lecture v1 à v4) ont été retirées de la publication le 11/12/2026.
-Elles restent dans l'historique du dépôt, à l'étiquette `archive-pages-de-test`.
+Elles restent dans l'historique du dépôt, sur la branche `archive-pages-de-test`.
 
 ## Règle importante
 
