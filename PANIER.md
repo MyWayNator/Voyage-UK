@@ -5,7 +5,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| 1 | 11/12/2026 | Mode clair / sombre / système, avec une charte graphique adaptée | Choix « Clair », « Sombre » ou « Comme l'appareil » (par défaut), retenu sur chaque appareil. Charte graphique à définir ensemble (couleurs, contrastes, lisibilité des états vert / orange / rouge dans les deux modes). Détails à compléter après discussion. |
+| 1 | 11/12/2026 | Chartes graphiques au choix de chaque prof, modes clair / sombre / système | **Plusieurs chartes embarquées**, chacune tirée d'un logo (couleurs, en-tête, liseré or, titres à empattements, logo en grand sur l'Accueil et en petit dans le bandeau), chacune en mode clair et en mode sombre. Premières chartes validées le 11/12/2026 d'après l'aperçu : **1. Sceau royal, 2. Nuit enchantée, 3. Vert anglais, 4. Ivoire et rouge** ; d'autres pourront s'ajouter (nouveaux logos fournis par David). **Une charte neutre**, avec un logo neutre fourni par David, sert de charte par défaut. **Choix par prof** : dans Réglages → Mon compte (aperçu des chartes en vignettes), retenu dans son compte (le suit sur tous ses appareils), modifiable à tout moment ; même chose pour le mode « Clair », « Sombre » ou « Comme l'appareil » (par défaut). États vert / orange / rouge identiques dans toutes les chartes, doublés des symboles ✓ ! ✕. Le mode démonstration garde son bandeau à rayures ; les PDF restent en noir sur blanc. Chargement : seuls le logo et les couleurs de la charte choisie sont chargés ; les vignettes des autres ne le sont que dans l'écran de choix. |
 
 ## Rappels pour David (rien à coder)
 
