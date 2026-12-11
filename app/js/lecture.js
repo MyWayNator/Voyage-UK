@@ -224,3 +224,30 @@ export function extraitLigne(ligne) {
   g.drawImage(src, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
   return c;
 }
+
+// ---------- diagnostic de lecture anonymisé ----------
+// Ce que le moteur a vu, sans aucune donnée personnelle : chaque lettre devient A/a, chaque chiffre 9,
+// sauf les intitulés imprimés connus (« Nom », « Date d'expiration »…). Sert à régler la lecture sur de vrais documents.
+const MOTS_CONNUS = new Set(('nom noms usage prenom prenoms ne nee le la les de du des d l a au aux et ou en sur par pour date naissance lieu pays sexe nationalite francaise francais ' +
+  'carte nationale identite identity card passeport passport republique valable jusqu jusquau delivree delivre delivrance expiration expiry numero numeros identification personnel institution ' +
+  'europeenne european assurance maladie health insurance autorisation sortie territoire titulaire autorite parentale mineur mineure autorisee sortir accompagne ' +
+  'signature signataire qualite pere mere autre preciser telephone recommande courriel adresse commune code postal voie type bis ter cerfa duree presente ' +
+  'surname name names given birth nationality sex of the issue authority fr fra liberte egalite fraternite inclus document copie justifiant presentee appui').split(' '));
+const sansAcc = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '');
+export function anonymiser(t) {
+  return String(t).replace(/[\p{L}\d]+/gu, m => {
+    // mot d'intitulé connu gardé ; mais un mot court en majuscules (LE, DE, LA…) peut être une particule de nom : masqué
+    if (/^\p{L}+$/u.test(m) && MOTS_CONNUS.has(sansAcc(m).toLowerCase()) && !(m === m.toUpperCase() && m.length < 4)) return m;
+    return m.replace(/\p{Lu}/gu, 'A').replace(/\p{Ll}/gu, 'a').replace(/\d/g, '9');
+  });
+}
+export function diagnostic(piece, resultat = {}) {
+  return JSON.stringify({
+    appli: 'voyage-uk', version: 1, appareil: ['iPhone', 'iPad', 'Android', 'Windows', 'Macintosh', 'Linux'].find(m => navigator.userAgent.includes(m)) || '?',
+    mrz: piece.mrz ? { format: piece.mrz.type, controles: `${piece.mrz.controles.filter(k => k.ok).length}/${piece.mrz.controles.length}` } : null,
+    resultat,   // seulement quels champs ont été trouvés et leur état, jamais leur valeur
+    images: piece.unites.map(u => ({ source: u.source, largeur: u.canvas ? u.canvas.width : null, hauteur: u.canvas ? u.canvas.height : null, quarts: u.quarts,
+      lignes: (u.lignes || []).map(l => { const xs = l.boite.map(q => q[0]), ys = l.boite.map(q => q[1]);
+        return [Math.round(Math.min(...xs)), Math.round(Math.min(...ys)), Math.round(Math.max(...xs) - Math.min(...xs)), Math.round(Math.max(...ys) - Math.min(...ys)), +l.score.toFixed(2), anonymiser(l.texte)]; }) }))
+  });
+}

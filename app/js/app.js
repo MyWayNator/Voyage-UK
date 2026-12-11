@@ -1302,6 +1302,14 @@ function carte(piece, zone, eleveFixe) {
   const images = () => piece.unites.map(u => L.vignette(u, 2000));
   const finir = () => { piece.unites.forEach(u => { u.traitee = true; u.canvas = null; u.lignes = null; }); afficherCartes(zone, eleveFixe && base.personnes.get(eleveFixe.id)); };
   const apres = p => { finir(); if (eleveFixe || nouveau) afficher('fiche', { id: p.id }); };
+  const boutonDiag = () => h('div', { class: 'boutons serres', style: 'margin-top:6px' }, h('button', { class: 'petit secondaire', onclick: () => {
+    const lu0 = piece.mrz ? L.lirePiece(piece) : null, lignes0 = piece.unites.flatMap(u => u.lignes || []);
+    const resultat = lu0 ? Object.fromEntries(Object.entries(lu0.champs).map(([k, x]) => [k, x.valeur ? x.etat : 'non lu']))
+      : D.estAst(lignes0) ? { type: 'AST', ...Object.fromEntries(Object.entries(D.lireAst(lignes0).champs).map(([k, x]) => [k, x ? 'lu' : 'non lu'])), imprimee: D.lireAst(lignes0).imprimee }
+      : D.estCeam(lignes0) ? { type: 'CEAM', ...Object.fromEntries(['nom', 'prenoms', 'naissance', 'expiration'].map(k => [k, D.lireCeam(lignes0)[k] ? 'lu' : 'non lu'])) }
+      : { type: 'non reconnu' };
+    montrerDiagnostic(L.diagnostic(piece, resultat));
+  } }, 'Diagnostic de lecture (sans donnée personnelle)'));
   const vign = h('div', { class: 'vignettes' }, piece.unites.map(u => {
     const cv = L.vignette(u); cv.title = 'Appuyer pour agrandir'; cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv;
   }));
@@ -1366,7 +1374,7 @@ function carte(piece, zone, eleveFixe) {
           if (ok) { message('Livret noté comme reçu : cochez la filiation dans le dossier après vérification.'); apres(q); }
         }) }, 'C\'est le livret de famille'),
         h('button', { class: 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('saisie', { id: p.id, cible: 'identite', images: im }); }) }, 'Pièce d\'identité : saisie manuelle'),
-        h('button', { class: 'danger', onclick: finir }, 'Ignorer')));
+        h('button', { class: 'danger', onclick: finir }, 'Ignorer')), boutonDiag());
     return div;
   }
 
@@ -1408,8 +1416,19 @@ function carte(piece, zone, eleveFixe) {
     alerte ? h('div', { class: 'bandeau orange' }, alerte) : null,
     eleveFixe ? null : [h('label', {}, 'Élève ou adulte concerné'), choix],
     f.bloc,
-    h('div', { class: 'boutons' }, bElv, bPar, h('button', { class: 'danger', onclick: finir }, 'Ignorer')));
+    h('div', { class: 'boutons' }, bElv, bPar, h('button', { class: 'danger', onclick: finir }, 'Ignorer')), boutonDiag());
   return div;
+}
+function montrerDiagnostic(texte) {
+  const zone = h('textarea', { readonly: true, style: 'min-height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace' }); zone.value = texte;
+  const fond = h('div', { id: 'choix' });
+  ap(fond, h('div', { class: 'carte' }, h('h2', {}, 'Diagnostic de lecture'),
+    h('p', { class: 'hint' }, 'Ce que le moteur a vu, rendu anonyme : chaque lettre est remplacée par A, chaque chiffre par 9 ; seuls les intitulés imprimés (« Nom », « Date d\'expiration »…) restent lisibles. Aucun nom, aucune date, aucun numéro. Copiez-le et envoyez-le pour améliorer la lecture.'),
+    zone,
+    h('div', { class: 'boutons' },
+      h('button', { onclick: async () => { try { await navigator.clipboard.writeText(texte); message('Diagnostic copié.'); } catch { zone.select(); message('Sélectionnez le texte et copiez-le.'); } } }, 'Copier'),
+      h('button', { class: 'secondaire', onclick: () => fond.remove() }, 'Fermer'))));
+  document.body.append(fond);
 }
 function separer(u) { u.seule = true; }   // l'image devient un document à part
 
