@@ -3,7 +3,7 @@
 Propositions de modifications de l'appli, mises de côté pour une mise à jour groupée.
 Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vide le panier »).
 
-*Panier vide.* Dernière mise à jour : 12/12/2026 (chartes graphiques, voir plus bas).
+*Panier vide.* Dernière mise à jour : 12/12/2026 (chartes graphiques, voir plus bas ; principe de l'appli « Voyage » noté aux chantiers).
 
 ## Rappels pour David (rien à coder)
 
@@ -23,7 +23,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 | --- | --- |
 | Documents officiels dans l'appli | Formulaire Home Office et tableur Irish Ferries (prototype dans outils/test-documents). Modèles officiels chargés par l'administrateur (jamais dans le dépôt public). **Décisions du 04/12/2026** : sur tous les documents, l'ensemble des noms et prénoms exactement tels qu'écrits sur la pièce retenue (celle présentée à la douane) ; les profs sont répétés sur chaque formulaire Home Office (deux formulaires pour 58 élèves) ; la colonne masquée « consentement » du tableur Irish Ferries n'est pas touchée ; un seul chauffeur (traversée et séjour). **Reste à trancher** : libellé de la nationalité (« FRANÇAISE », « FRENCH » ou « FRA ») ; faut-il l'identité du chauffeur dans la liste des passagers ou seulement le nombre. À livrer et tester d'ici février (liste Irish Ferries 7 jours avant le départ). |
 | Autres modèles de formulaires | Prise en charge d'un autre transporteur ou d'un autre formulaire : modèle importé, correspondance des champs réglable. |
-| Modules V2 | Familles d'accueil, groupes des profs, fiche pratique, collecte des téléphones, cabines. |
+| Modules V2 : appli « Voyage » (sur le terrain) | **Principe (12/12/2026)** : une entrée à part (adresse du type `app/voyage/`, installable sur le téléphone, entièrement hors ligne), dans le même dépôt, avec les **mêmes comptes et identifiants**, le même chiffrement, le même relais et les mêmes chartes, mais sans les moteurs de lecture. Elle lit un **carnet de voyage** chiffré, généré depuis la saisie par un organisateur avant le départ et régénérable (désistement, changement), qui ne contient que l'utile sur le terrain : pas les numéros de pièces ni le détail des AST. Ce qui est noté pendant le voyage va dans des petits fichiers séparés (pas de conflit avec le fichier du voyage, synchronisation au retour du réseau). **Utilisateurs** : les 5 adultes accompagnateurs (4 comptes existent, un 5e à créer). **Priorités** : 1. groupes par prof (chaque adulte a la liste de son groupe, qui sert aussi d'appel) ; 2. familles d'accueil ; 3. téléphones ; 4. fiche pratique. **Plus tard, mais certain** : répartition en cabines (bateau) ou en chambres (hôtel en cas d'imprévu avec les familles). **Informations de santé** (allergies, régimes, traitements, contre-indications) : saisies **avant le départ** dans l'appli de saisie, car la répartition dans les familles en dépend (certaines familles peuvent accueillir des élèves aux besoins particuliers) ; données sensibles : chiffrées comme le reste, réduites au nécessaire, effacées après le voyage. **À préciser** : quelles informations de santé et sous quelle forme (cases ou texte libre) ; quelles caractéristiques des familles (capacité, animaux, régimes possibles, adresse, téléphone…) ; qui forme les groupes et selon quelles règles ; contenu de la fiche pratique. |
 
 ## Écartées (pour mémoire)
 
@@ -33,6 +33,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 | Documents enchaînés en dépôt en lot (rattachés à l'élève de la dernière pièce identifiée) | Contraire aux usages : seuls les documents clairement identifiés (MRZ, nom lu) sont rattachés automatiquement ; les AST se saisissent depuis le dossier de l'élève. Un scan global de vérification générerait surtout du travail de contrôle. |
 | Afficher en direct les collègues connectés | Le relais ne prévient pas les appareils : il faudrait que chaque appareil signale sa présence chaque minute (trafic et écritures Drive). Bénéfice faible, les modifications simultanées étant déjà protégées. |
 | Suivi des paiements du voyage | Non géré par les profs organisateurs. |
+| Liste d'appel pendant le voyage (module) | Inutile (12/12/2026) : chaque adulte a la liste de son groupe, qui suffit pour compter. |
 
 ## Fait
 
