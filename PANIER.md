@@ -3,9 +3,7 @@
 Propositions de modifications de l'appli, mises de côté pour une mise à jour groupée.
 Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vide le panier »).
 
-| N° | Ajoutée le | Modification | Détail |
-| --- | --- | --- | --- |
-| 1 | 11/12/2026 | Chartes graphiques au choix de chaque prof, modes clair / sombre / système | **Plusieurs chartes embarquées**, chacune tirée d'un logo (couleurs, en-tête, liseré or, titres à empattements, logo en grand sur l'Accueil et en petit dans le bandeau), chacune en mode clair et en mode sombre. Premières chartes validées le 11/12/2026 d'après l'aperçu : **1. Sceau royal, 2. Nuit enchantée, 3. Vert anglais, 4. Ivoire et rouge** ; d'autres pourront s'ajouter (nouveaux logos fournis par David). **Une charte neutre**, avec un logo neutre fourni par David, sert de charte par défaut. **Choix par prof** : dans Réglages → Mon compte (aperçu des chartes en vignettes), retenu dans son compte (le suit sur tous ses appareils), modifiable à tout moment ; même chose pour le mode « Clair », « Sombre » ou « Comme l'appareil » (par défaut). États vert / orange / rouge identiques dans toutes les chartes, doublés des symboles ✓ ! ✕. Le mode démonstration garde son bandeau à rayures ; les PDF restent en noir sur blanc. Chargement : seuls le logo et les couleurs de la charte choisie sont chargés ; les vignettes des autres ne le sont que dans l'écran de choix. **Logos dans le dépôt public** (accord de David le 11/12/2026), réduits pour l'écran (grand et vignette) ; logos d'origine non publiés. |
+*Panier vide.* Dernière mise à jour : 12/12/2026 (chartes graphiques, voir plus bas).
 
 ## Rappels pour David (rien à coder)
 
@@ -37,6 +35,12 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 | Suivi des paiements du voyage | Non géré par les profs organisateurs. |
 
 ## Fait
+
+### Mise à jour du 12/12/2026
+
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 11/12/2026 | Chartes graphiques au choix de chaque prof, modes clair / sombre / système | **Plusieurs chartes embarquées**, chacune tirée d'un logo (couleurs, en-tête, liseré or, titres à empattements, logo en grand sur l'Accueil et en petit dans le bandeau), chacune en mode clair et en mode sombre. **Dix chartes** (aperçu version 2 validé le 12/12/2026) : Neutre (par défaut), Sceau royal, Nuit enchantée, Vert anglais, Ivoire et rouge, Trip to London, Camden Town, Windsor, Bletchley Park, Battle for Normandy ; chacune a une couleur de bandeau unique. **Choix par prof** : dans Réglages → Mon compte (aperçu des chartes en vignettes), retenu dans son compte (le suit sur tous ses appareils), modifiable à tout moment ; même chose pour le mode « Clair », « Sombre » ou « Comme l'appareil » (par défaut). États vert / orange / rouge identiques dans toutes les chartes, doublés des symboles ✓ ! ✕. Le mode démonstration garde son bandeau à rayures ; les PDF restent en noir sur blanc. Chargement : seuls le logo et les couleurs de la charte choisie sont chargés ; les vignettes des autres ne le sont que dans l'écran de choix. **Logos dans le dépôt public** (accord de David le 11/12/2026), réduits pour l'écran (grand et vignette) ; logos d'origine non publiés. |
 
 ### Mise à jour du 11/12/2026
 

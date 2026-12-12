@@ -37,6 +37,7 @@ Ce que fait cette version :
 - **vérification des dossiers** (onglet Élèves → Vérification) : une ligne par voyageur, bouton « Vérifié » (dernière vérification retenue, nombre compté, « à revérifier » si le dossier change), tableau récapitulatif et fiches de contrôle en PDF ;
 - **liste des élèves en PDF** (une page, par classe, numérotée, état des dossiers en option) ;
 - **diagnostic de lecture anonymisé** sur chaque carte de lecture, pour régler la lecture sur de vrais documents ;
+- **dix chartes graphiques** (couleurs et logo), chacune en mode clair et sombre : la charte Neutre par défaut, chaque prof choisit la sienne dans Réglages → Mon compte, retenue dans son compte ; mode « Comme l'appareil », « Clair » ou « Sombre » ; états doublés des symboles ✓ ! ✕ ; logos dans `img/chartes/` ;
 - tableau de bord des pièces manquantes ;
 - sauvegarde chiffrée, restauration, effacement de fin de voyage.
 

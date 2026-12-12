@@ -101,7 +101,6 @@ header .moi span { vertical-align: middle; }
 #bandeauDemo span { background: #ffd000; padding: 2px 10px; border-radius: 4px; }
 #bandeauDemo button { background: #1d1d1b; color: #ffd000; border-color: #ffd000; }
 body.demo { --accent: #7b3fbf; --sel: #efe6fb; }
-@media (prefers-color-scheme: dark) { body.demo { --accent: #c39af0; --accent-ink: #1a1024; --sel: #33244a; } }
 body.demo header { top: 46px; }
 input.date.invalide, input.invalide { border-color: var(--ko); background: var(--ko-bg); }
 /* ---------- navigation ---------- */
@@ -162,3 +161,39 @@ table.controle th { position: sticky; top: 0; background: var(--card); white-spa
 table.controle td { padding: 5px 4px; }
 td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; }
 td.verif.ok { color: var(--ok); font-weight: 600; } td.verif.a_revoir { color: var(--warn); font-weight: 600; } td.verif.jamais { color: var(--muted); }
+
+/* ---------- chartes graphiques (couleurs posées par js/chartes.js) ---------- */
+h1, h2 { font-family: var(--titre, inherit); color: var(--sec, var(--ink)); }
+html.titres-majuscules h1, html.titres-majuscules h2 { text-transform: uppercase; letter-spacing: .05em; }
+section { border-top: 3px solid var(--or, var(--line)); }
+header { background: var(--head, var(--card)); color: var(--head-ink, var(--ink)); border-bottom: 3px solid var(--or, var(--line)); }
+header .titre { display: flex; align-items: center; gap: 8px; font-family: var(--titre, inherit); font-size: 1.05rem; }
+header .titre img { width: 34px; height: 34px; }
+header nav button { color: var(--head-ink, var(--ink)); }
+header nav button.actif { background: color-mix(in srgb, var(--head-ink, var(--ink)) 15%, transparent); color: var(--head-ink, var(--accent)); box-shadow: inset 0 -3px 0 var(--or, var(--accent)); }
+header .moi, header button.sans-cadre { color: var(--head-ink, var(--ink)); }
+header .moi span.muted { color: inherit; opacity: .8; }
+#btnAide { color: var(--head-ink, var(--accent)); border-color: currentColor; background: transparent; }
+@media (max-width: 700px) {
+  header nav { background: var(--card); }
+  header nav button { color: var(--ink); }
+  header nav button.actif { background: var(--sel); color: var(--accent); box-shadow: inset 0 3px 0 var(--or, var(--accent)); }
+}
+/* états : couleur doublée d'un symbole (lisible par un daltonien) */
+.pt { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: #fff; font: 900 10px/1 system-ui, sans-serif; }
+.pt.vert::after { content: '✓'; } .pt.orange::after { content: '!'; } .pt.rouge::after { content: '✕'; }
+.liste-bilan .pt { margin-top: 4px; }
+/* logo de la charte */
+.entete-logo { display: flex; align-items: center; gap: 14px; margin: 4px 0 12px; }
+.entete-logo img { width: 88px; height: 88px; flex: none; }
+.entete-logo h1 { margin: 0; }
+@media (max-width: 500px) { .entete-logo img { width: 64px; height: 64px; } }
+/* choix de la charte */
+.galerie-chartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 8px 0; }
+.galerie-chartes button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; background: var(--card); color: var(--ink); border: 2px solid var(--line); font-weight: 600; }
+.galerie-chartes button.choisie { border-color: var(--accent); box-shadow: 0 0 0 3px var(--sel); }
+.galerie-chartes img { width: 64px; height: 64px; }
+.galerie-chartes .bande { display: flex; width: 100%; height: 10px; border-radius: 5px; overflow: hidden; }
+.galerie-chartes .bande i { flex: 1; }
+html[data-mode="sombre"] body.demo { --accent: #c39af0; --accent-ink: #1a1024; --sel: #33244a; }
+html[data-mode="clair"] body.demo { --accent: #7b3fbf; --accent-ink: #ffffff; --sel: #efe6fb; }

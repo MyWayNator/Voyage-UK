@@ -10,6 +10,7 @@ import * as K from './courrier.js';
 import * as D from './documents.js';
 import * as Session from './session.js';
 import * as A from './aide.js';
+import * as Ch from './chartes.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -195,6 +196,8 @@ const estAdmin = () => base && base.role === 'admin';
 /** Après connexion (mot de passe, session reprise ou démonstration) : en-tête et premier écran. */
 function entrer(r) {
   majMoi();
+  const k = monCompte();
+  Ch.appliquer(k && k.charte, (k && k.mode) || 'systeme');
   if (r === 'a_creer') return afficher('creerVoyage');
   $('#barre').classList.remove('hidden');
   if (r === 'provisoire') return afficher('motDePasse', { force: true });
@@ -233,7 +236,7 @@ VUES.connexion = c => {
         h('button', { class: 'secondaire', onclick: async () => { await Session.oublier(); afficher('connexion'); } }, 'Oublier cette session'))));
   });
   ap(c,
-    h('h1', {}, 'Voyage UK — collecte des pièces'),
+    h('div', { class: 'entete-logo' }, h('img', { class: 'logo-charte', 'data-taille': '256', src: Ch.logo(Ch.actuelle().id, 256), alt: '' }), h('h1', {}, 'Voyage UK — collecte des pièces')),
     reprise,
     h('section', {},
       h('form', { onsubmit: go },
@@ -392,7 +395,8 @@ VUES.tableau = c => {
   if (modifies.length) alertes.push(h('div', { class: 'bandeau orange' }, `${modifies.length} pièce(s) ajoutée(s) ou modifiée(s) depuis l'envoi des documents officiels. `,
     h('button', { class: 'petit', onclick: () => afficher('envois') }, 'Voir')));
   const chiffre = (n, texte, etat, filtre) => h('button', { class: 'chiffre', onclick: () => afficher('voyageurs', { filtre }) }, h('b', {}, n), etat ? pt(etat) : null, ' ', texte);
-  ap(c, h('h1', {}, v.titre || `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`),
+  ap(c, h('div', { class: 'entete-logo' }, h('img', { class: 'logo-charte', 'data-taille': '256', src: Ch.logo(Ch.actuelle().id, 256), alt: 'Logo du collège' }),
+      h('h1', {}, v.titre || `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`)),
     h('p', { class: 'muted' }, `${v.titre && v.etablissement ? v.etablissement + ' · ' : ''}Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}${resp ? ` · responsable : ${resp.prenom} ${resp.nom}` : ''}`),
     h('section', {}, h('div', { class: 'grands-boutons' },
       h('button', { onclick: () => { derniereRecherche = ''; afficher('voyageurs'); } }, 'Un élève m\'apporte des documents', h('small', {}, 'Taper quelques lettres de son nom, puis photographier dans son dossier')),
@@ -1644,7 +1648,7 @@ VUES.reglages = (c, { ancre } = {}) => {
   }
 
   // mon compte
-  ap(c, h('section', { id: 'compte' }, h('h2', {}, 'Mon compte'), h('p', {}, `Connecté : ${base.id}`), reglagePastille(),
+  ap(c, h('section', { id: 'compte' }, h('h2', {}, 'Mon compte'), h('p', {}, `Connecté : ${base.id}`), reglageApparence(), reglagePastille(),
     h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: () => afficher('motDePasse', {}) }, 'Changer mon mot de passe'),
       h('button', { class: 'secondaire', onclick: async () => { try { await navigator.clipboard.writeText(lienInvitation()); message('Lien copié.'); } catch { message(lienInvitation()); } } }, 'Copier le lien de l\'appli (avec le relais)'))));
 
@@ -1723,6 +1727,26 @@ function reglageEcheances(v) {
       enregistrerVoyageEt('Échéancier enregistré.');
     } }, 'Enregistrer')));
 }
+// ---------- réglages : charte graphique et mode clair / sombre (retenus dans le compte) ----------
+function reglageApparence() {
+  const k = monCompte();
+  if (!k) return null;
+  const choisie = Ch.charte(k.charte).id, mode = k.mode || 'systeme';
+  const sauver = texte => { Ch.appliquer(k.charte, k.mode || 'systeme'); return enregistrerVoyageEt(texte).then(() => majMoi()); };
+  const choixMode = h('select', { onchange: () => { k.mode = choixMode.value; sauver('Mode enregistré.'); } },
+    [['systeme', 'Comme l\'appareil'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([v, t]) => h('option', { value: v, selected: mode === v }, t)));
+  const sombre = document.documentElement.dataset.mode === 'sombre';
+  return h('div', {}, h('label', {}, 'Ma charte graphique'),
+    h('p', { class: 'hint' }, 'Couleurs et logo de l\'appli, pour vous seul : votre choix vous suit sur tous vos appareils. La charte Neutre est celle de départ.'),
+    h('div', { class: 'galerie-chartes' }, Ch.CHARTES.map(ch => {
+      const pal = ch[sombre ? 'sombre' : 'clair'];
+      return h('button', { class: ch.id === choisie ? 'choisie' : '', title: ch.desc, 'aria-pressed': String(ch.id === choisie),
+        onclick: () => { k.charte = ch.id; sauver(`Charte « ${ch.nom} » enregistrée.`); } },
+        h('img', { src: Ch.logo(ch.id, 96), alt: '', loading: 'lazy', width: 64, height: 64 }), h('span', {}, ch.nom),
+        h('span', { class: 'bande' }, [pal.head, pal.accent, pal.or, pal.bg].map(col => h('i', { style: `background:${col}` }))));
+    })),
+    h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Mode'), choixMode)));
+}
 // ---------- réglages : ma pastille ----------
 function reglagePastille() {
   const k = monCompte();
@@ -1756,4 +1780,5 @@ let derniereActivite = Date.now();
 ['click', 'keydown', 'touchstart'].forEach(e => document.addEventListener(e, () => { derniereActivite = Date.now(); }, { passive: true }));
 setInterval(() => { if (base && Date.now() - derniereActivite > 30 * 60 * 1000) { base = null; location.reload(); } }, 60000);
 
+{ const loc = Ch.derniereLocale(); Ch.appliquer(loc && loc.id, loc && loc.mode); }
 afficher('connexion');

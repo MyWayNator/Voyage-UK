@@ -61,7 +61,8 @@ export const ECRANS = {
   reglages: { titre: 'Réglages', lignes: [
     'Le voyage : dates, responsable, CEAM demandée ou non.',
     'Ce qu\'on demande : autres documents (fiche sanitaire…) et échéancier.',
-    'Comptes des profs, votre pastille, votre mot de passe, la sauvegarde.'],
+    'Mon compte : votre charte graphique (couleurs et logo, pour vous seul), le mode clair ou sombre, votre pastille, votre mot de passe.',
+    'Comptes des profs (administrateurs), la sauvegarde.'],
     piege: 'Faites une sauvegarde chaque semaine et rangez-la sur une clé USB.' },
   motDePasse: { titre: 'Mot de passe', lignes: ['12 caractères au moins. Personne d\'autre ne le connaît : en cas d\'oubli, un administrateur vous en donne un nouveau, provisoire.'] }
 };
