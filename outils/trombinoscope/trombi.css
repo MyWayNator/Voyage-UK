@@ -20,3 +20,6 @@ button { font: inherit; padding: .5rem 1rem; border-radius: 8px; border: 1px sol
 .carte .nom { margin-top: 4px; word-break: break-word; }
 .carte.sans .nom { color: var(--ko); }
 .alerte { color: var(--warn); }
+.fiche { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: .88rem; }
+.fiche-titre { font-weight: 700; margin-bottom: 4px; }
+.fiche-ligne { padding: 2px 0; }

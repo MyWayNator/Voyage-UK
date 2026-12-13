@@ -1,7 +1,7 @@
 // Diagnostic des fiches élèves de l'ENT (PDF) : lit le texte sur l'appareil et produit un bilan
 // où seuls les intitulés restent en clair ; noms, adresses, numéros et courriels sont masqués.
 const LIB = new URL('../../app/lib/moteur/', import.meta.url).href;
-const VERSION = 1;
+const VERSION = 2;
 let pdfjs = null;
 const $ = id => document.getElementById(id);
 
@@ -55,7 +55,8 @@ courriel courriels mail mails e-mail email emails messagerie sms accepte accepte
 oui non fiche fiches renseignement renseignements information informations scolarite etablissement college annee scolaire
 regime demi pensionnaire externe interne option options langue langues vivante anglais espagnol allemand italien latin
 profession situation familiale famille foyer financier financiere payeur frere freres soeur soeurs fratrie
-identifiant identite numero numeros page sur edite edition imprime le liste`.split(/\s+/));
+identifiant identite numero numeros page sur edite edition imprime le liste
+beau belle grand grands oncle tante cousin cousine ami amie voisin voisine nourrice assistante assistant social sociale educateur educatrice accueil ase dans`.split(/\s+/));
 
 function formeMot(mot) {
   const lettres = [...mot].filter(c => /\p{L}/u.test(c));
@@ -114,6 +115,118 @@ async function analyser(fichier) {
   return { doc, meta, pages, duree: performance.now() - t0 };
 }
 
+// ---------- extraction, comme le fera l'appli ----------
+const CIVILITE = /^(M\.|Mr\.?|Mme|Mlle|Monsieur|Madame|Mademoiselle)\s+/;
+const DATE = /(\d{1,2})\/(\d{1,2})\/(\d{4})/;
+const ETIQUETTES = [
+  [/^t[ée]l\.?\s*(mobile|portable)/i, 'mobile'], [/^t[ée]l\.?\s*(domicile|fixe)/i, 'domicile'],
+  [/^t[ée]l\.?\s*(professionnel|travail|bureau)/i, 'pro'], [/^(e-?mail|courriel)/i, 'email'], [/^adresse/i, 'adresse']];
+function enInternational(num) {
+  let d = num.replace(/[^\d+]/g, '');
+  if (d.startsWith('00')) d = '+' + d.slice(2);
+  if (/^\+33\(?0/.test(d)) d = '+33' + d.slice(4);
+  if (/^0[1-9]\d{8}$/.test(d)) d = '+33' + d.slice(1);
+  if (/^\+33[1-9]\d{8}$/.test(d)) return d.replace(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '+33 $1 $2 $3 $4 $5');
+  if (/^\+44\d{9,10}$/.test(d)) return d.replace(/^\+44(\d{4})(\d+)$/, '+44 $1 $2');
+  return null;
+}
+function separerNom(txt) { // « Prénom NOM » ou « NOM Prénom » : les mots en capitales forment le nom
+  const mots = txt.split(/\s+/);
+  const maj = w => /\p{Lu}/u.test(w) && w === w.toUpperCase();
+  return { nom: mots.filter(maj).join(' '), prenom: mots.filter(w => !maj(w)).join(' ') };
+}
+function extraireFiche(pg) {
+  const W = pg.vp.width, mi = 0.45 * W;
+  const lignes = pg.lignes.map(l => ({ g: l.segs.filter(s => s.x0 < mi), d: l.segs.filter(s => s.x0 >= mi) }));
+  const f = { page: pg.n, eleve: null, naissance: null, classe: null, contacts: [], anomalies: [] };
+  // colonne de gauche : l'élève en tête, sa date de naissance, sa classe
+  const gauche = lignes.flatMap(l => l.g);
+  const tete = gauche.find(s => s.x0 > 60 && /\p{L}/u.test(s.s) && !/^\d/.test(s.s));
+  if (tete) f.eleve = { texte: tete.s, ...separerNom(tete.s.replace(CIVILITE, '')) };
+  const dn = gauche.find(s => DATE.test(s.s) && /ans|n[ée]/i.test(s.s)) || gauche.find(s => DATE.test(s.s) && !/[ée]dit/i.test(s.s));
+  if (dn) { const [, j, m, a] = dn.s.match(DATE); f.naissance = `${j.padStart(2, '0')}/${m.padStart(2, '0')}/${a}`; }
+  for (const l of lignes) {
+    const i = l.g.findIndex(s => /^classe\b/i.test(s.s));
+    if (i >= 0) f.classe = l.g[i + 1] ? l.g[i + 1].s : l.g[i].s.replace(/^classe\s*:?\s*/i, '') || null;
+  }
+  // colonne de droite : un contact commence par « Civilité Prénom NOM (Rôle) »
+  let cur = null, champ = null;
+  const seuilValeur = mi + 0.12 * W;
+  for (const l of lignes) {
+    for (const s of l.d) {
+      const role = s.s.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
+      if (role && s.x0 < seuilValeur) {
+        const civ = (role[1].match(CIVILITE) || [, ''])[1];
+        cur = { texte: role[1], civilite: civ, ...separerNom(role[1].replace(CIVILITE, '')), role: role[2], mobile: [], domicile: [], pro: [], email: [], adresse: [] };
+        f.contacts.push(cur); champ = null; continue;
+      }
+      if (/^contacts?\b/i.test(s.s) && s.x0 < seuilValeur) { champ = null; continue; }
+      if (/^page\s+\d+\s+sur\s+\d+/i.test(s.s) || /^[ée]dit[ée]/i.test(s.s)) { champ = null; continue; }
+      const et = s.x0 < seuilValeur && ETIQUETTES.find(([re]) => re.test(s.s));
+      if (et) { champ = et[1]; continue; }
+      if (cur && champ && s.x0 >= seuilValeur - 5) {
+        if (['mobile', 'domicile', 'pro'].includes(champ)) {
+          const n = enInternational(s.s);
+          n ? cur[champ].push(n) : f.anomalies.push(`numéro illisible (${champ})`);
+        } else cur[champ].push(s.s);
+      }
+    }
+    if (!l.d.length) champ = champ === 'adresse' ? champ : champ; // l'adresse peut continuer sur plusieurs lignes
+  }
+  if (!f.eleve) f.anomalies.push('élève non trouvé');
+  if (!f.naissance) f.anomalies.push('date de naissance non trouvée');
+  if (!f.contacts.length) f.anomalies.push('aucun contact');
+  for (const c of f.contacts) if (!c.mobile.length && !c.domicile.length && !c.pro.length) f.anomalies.push('contact sans téléphone');
+  return f;
+}
+// lien proposé avec l'élève (comme pour les pièces : M. → père, Mme → mère ; le rôle écrit prime)
+function lien(c) {
+  const r = sansAccent(c.role);
+  if (/beau|belle|grand|oncle|tante|frere|soeur/.test(r)) return 'autre contact';
+  if (/\bmere\b/.test(r)) return 'mère';
+  if (/\bpere\b/.test(r)) return 'père';
+  if (/tuteur|tutrice/.test(r)) return 'tuteur';
+  if (/responsable|legal/.test(r)) return /^m(me|lle|adame|ademoiselle)/i.test(c.civilite) ? 'mère (proposé)' : /^m/i.test(c.civilite) ? 'père (proposé)' : 'responsable';
+  return 'autre contact';
+}
+
+function afficherFiches(fiches) {
+  const zone = $('fiches'); zone.textContent = '';
+  const el = (t, txt, cls) => { const e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
+  for (const f of fiches) {
+    const carte = el('div', null, 'fiche');
+    carte.append(el('div', `Page ${f.page} — ${f.eleve ? `${f.eleve.nom} ${f.eleve.prenom}` : 'élève ?'} · ${f.classe || 'classe ?'} · ${f.naissance || 'naissance ?'}`, 'fiche-titre'));
+    for (const c of f.contacts) {
+      const tels = [...c.mobile.map(n => `portable ${n}`), ...c.domicile.map(n => `domicile ${n}`), ...c.pro.map(n => `pro ${n}`)];
+      carte.append(el('div', `${lien(c)} : ${c.civilite} ${c.nom} ${c.prenom} — ${tels.join(' · ') || 'aucun numéro'}`, 'fiche-ligne'));
+    }
+    if (f.anomalies.length) carte.append(el('div', '⚠ ' + f.anomalies.join(', '), 'alerte'));
+    zone.append(carte);
+  }
+}
+
+function bilanExtraction(fiches) {
+  const L = ['', `— Test d'extraction (v${VERSION}) —`];
+  const nb = fiches.length, cs = fiches.flatMap(f => f.contacts);
+  L.push(`Fiches : ${nb} ; élève trouvé : ${fiches.filter(f => f.eleve).length} ; date de naissance : ${fiches.filter(f => f.naissance).length} ; classe : ${fiches.filter(f => f.classe).length}`);
+  const parFiche = {}; for (const f of fiches) parFiche[f.contacts.length] = (parFiche[f.contacts.length] || 0) + 1;
+  L.push(`Contacts par fiche : ${Object.entries(parFiche).map(([k, v]) => `${k} contact(s) : ${v} fiche(s)`).join(' ; ')}`);
+  const roles = {}; for (const c of cs) { const k = masquer(c.role); roles[k] = (roles[k] || 0) + 1; }
+  L.push(`Rôles écrits : ${Object.entries(roles).map(([k, v]) => `« ${k} » ×${v}`).join(', ') || '—'}`);
+  const civ = {}; for (const c of cs) civ[c.civilite || '(aucune)'] = (civ[c.civilite || '(aucune)'] || 0) + 1;
+  L.push(`Civilités : ${Object.entries(civ).map(([k, v]) => `${k} ×${v}`).join(', ')}`);
+  const liens = {}; for (const c of cs) liens[lien(c)] = (liens[lien(c)] || 0) + 1;
+  L.push(`Liens proposés : ${Object.entries(liens).map(([k, v]) => `${k} ×${v}`).join(', ')}`);
+  L.push(`Numéros convertis au format international : ${cs.reduce((n, c) => n + c.mobile.length + c.domicile.length + c.pro.length, 0)} (portables ${cs.reduce((n, c) => n + c.mobile.length, 0)}, domicile ${cs.reduce((n, c) => n + c.domicile.length, 0)}, pro ${cs.reduce((n, c) => n + c.pro.length, 0)})`);
+  L.push(`Contacts avec au moins un portable : ${cs.filter(c => c.mobile.length).length} sur ${cs.length} ; élèves sans aucun portable : ${fiches.filter(f => !f.contacts.some(c => c.mobile.length)).length}`);
+  const formes = {}; for (const f of fiches) if (f.eleve) { const k = `${forme2(f.eleve.nom)} / ${forme2(f.eleve.prenom)}`; formes[k] = (formes[k] || 0) + 1; }
+  L.push(`Noms d'élèves séparés (NOM / Prénom) : ${Object.entries(formes).map(([k, v]) => `« ${k} » ×${v}`).join(', ')}`);
+  const an = fiches.filter(f => f.anomalies.length);
+  L.push(`Anomalies : ${an.length ? an.map(f => `p.${f.page} : ${f.anomalies.join(', ')}`).join(' ; ') : 'aucune'}`);
+  return L.join('\n');
+}
+const forme2 = s => s ? s.split(/\s+/).map(w => w.split('-').map(formeMot).join('-')).join(' ') : '(vide)';
+
 function afficherTexte({ pages }) {
   const zone = $('resultat'); zone.textContent = '';
   for (const pg of pages.slice(0, 5)) {
@@ -155,7 +268,7 @@ function bilan({ doc, meta, pages, duree }) {
   L.push(`Mots-repères par page (min–max) : ${occ.filter(([, v]) => v.some(x => x)).map(([k, v]) => `${k} ${Math.min(...v)}–${Math.max(...v)}`).join(', ') || 'aucun'}`);
   L.push(`Durée : ${(duree / 1000).toFixed(1)} s`);
   // structure masquée des deux premières pages
-  for (const pg of pages.slice(0, 2)) {
+  for (const pg of pages.slice(0, 1)) {
     L.push('', `— Page ${pg.n} (texte masqué ; x = position depuis la gauche, en pt) —`);
     for (const l of pg.lignes.slice(0, 90)) L.push(l.segs.map(s => `[x${r(s.x0)}] ${masquer(s.s)}`).join('  '));
     if (pg.lignes.length > 90) L.push(`… ${pg.lignes.length - 90} ligne(s) de plus`);
@@ -172,7 +285,9 @@ $('fichier').addEventListener('change', async e => {
   try {
     const res = await analyser(f);
     afficherTexte(res);
-    $('bilan').textContent = bilan(res);
+    const fiches = res.pages.filter(pg => pg.lignes.length).map(extraireFiche);
+    afficherFiches(fiches);
+    $('bilan').textContent = bilan(res) + '\n' + bilanExtraction(fiches);
     $('bilan-zone').hidden = $('resultat-zone').hidden = false;
     $('etat').textContent = 'Lecture terminée.';
   } catch (err) {
