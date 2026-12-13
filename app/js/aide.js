@@ -113,6 +113,11 @@ export const TACHES = [
     'Exportez de Pronote les classes concernées (Nom, Prénom, Né(e) le, Classe).',
     'Élèves → Inscriptions → « Choisir le fichier exporté… » puis « Ajouter à l\'annuaire ».',
     'Cochez « inscrit » pour chaque élève qui part.'] },
+  { titre: 'Importer les téléphones des parents (fiches de l\'ENT)', aller: ['classes'], etapes: [
+    'Téléchargez de l\'ENT le PDF des fiches élèves (une fiche par élève, avec les contacts légaux), une classe à la fois si besoin.',
+    'Élèves → Inscriptions → « Importer les fiches de l\'ENT » → « Choisir le PDF de l\'ENT… » (plusieurs fichiers possibles).',
+    'Vérifiez l\'aperçu (élèves retrouvés, à ajouter, sans portable) puis « Enregistrer dans l\'annuaire ». Supprimez ensuite le PDF de l\'ordinateur.',
+    'Les responsables et leurs numéros apparaissent dans le dossier de chaque élève, numéros cliquables pour appeler.'] },
   { titre: 'Un élève m\'apporte ses documents', aller: ['voyageurs'], etapes: [
     'Élèves : tapez trois lettres de son nom, puis Entrée.',
     'Dans son dossier : « Prendre une photo » pour chaque document (sa pièce, celle du parent, l\'AST, la CEAM).',

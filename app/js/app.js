@@ -11,6 +11,7 @@ import * as D from './documents.js';
 import * as Session from './session.js';
 import * as A from './aide.js';
 import * as Ch from './chartes.js';
+import * as ENT from './fichesent.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -643,6 +644,59 @@ VUES.classes = c => {
   };
   zone.addEventListener('input', analyser);
 
+  // ---- import des fiches de l'ENT (responsables et téléphones), rattachées à l'annuaire
+  const apercuEnt = h('div');
+  const fichierEnt = h('input', { type: 'file', accept: 'application/pdf,.pdf', multiple: true, hidden: true, onchange: async ev => {
+    const fichiers = [...ev.target.files]; ev.target.value = '';
+    if (!fichiers.length) return;
+    const etat = h('p', { class: 'hint' }, 'Lecture…');
+    apercuEnt.replaceChildren(etat);
+    let fiches = [];
+    try { for (const f of fichiers) fiches.push(...await ENT.lire(f, t => { etat.textContent = t; })); }
+    catch (e) { apercuEnt.replaceChildren(h('div', { class: 'bandeau rouge' }, 'Lecture impossible : ' + (e.message || e))); return; }
+    analyserEnt(fiches);
+  } });
+  const rattacher = (f, eleves) => {
+    const exact = eleves.find(e => P.cleEleve(e) === P.cleEleve(f));
+    if (exact) return exact;
+    const complet = cle(f.prenom + f.nom), inverse = cle(f.nom + f.prenom);
+    const memes = eleves.filter(e => e.naissance === f.naissance && [complet, inverse].includes(cle(e.prenom + e.nom)));
+    if (memes.length === 1) return memes[0];
+    const c = eleves.filter(e => e.naissance === f.naissance && P.proche(e.nom, f.nom) && P.proche(String(e.prenom).split(/[\s,]+/)[0], String(f.prenom).split(/[\s,]+/)[0]));
+    return c.length === 1 ? c[0] : null;
+  };
+  const analyserEnt = fiches => {
+    const lisibles = fiches.filter(f => f.nom && f.naissance);
+    const illisibles = fiches.filter(f => !(f.nom && f.naissance));
+    const trouves = lisibles.map(f => ({ f, e: rattacher(f, a.eleves) }));
+    const nouveaux = trouves.filter(x => !x.e);
+    const voyageurs = trouves.filter(x => x.e && x.e.inscrit).length;
+    const nbContacts = lisibles.reduce((n, f) => n + f.contacts.length, 0);
+    const sansPortable = lisibles.filter(f => !f.contacts.some(c => c.mobile.length));
+    const parClasse = {}; for (const x of nouveaux) parClasse[x.f.classe || '?'] = (parClasse[x.f.classe || '?'] || 0) + 1;
+    apercuEnt.replaceChildren(h('div', {},
+      h('h3', {}, `${fiches.length} fiche(s) lue(s)`),
+      h('p', {}, `${trouves.length - nouveaux.length} élève(s) retrouvé(s) dans l'annuaire, dont ${voyageurs} inscrit(s) au voyage · ${nouveaux.length} à ajouter à l'annuaire${Object.keys(parClasse).length ? ' (' + Object.entries(parClasse).map(([k, n]) => `${k} : ${n}`).join(', ') + ')' : ''} · ${nbContacts} responsable(s)`),
+      sansPortable.length ? h('div', { class: 'bandeau orange' }, `Sans aucun portable : ${sansPortable.map(f => `${f.nom} ${f.prenom}`).join(', ')}.`) : null,
+      illisibles.length ? h('div', { class: 'bandeau orange' }, `Fiche(s) non lue(s) : ${illisibles.map(f => `${f.fichier} p. ${f.page}`).join(', ')}.`) : null,
+      h('details', {}, h('summary', {}, 'Voir le détail des fiches'),
+        h('ul', { class: 'liste-fiches-ent' }, lisibles.map(f => h('li', {}, h('b', {}, f.nom), ` ${f.prenom} · ${fr(f.naissance)} · ${f.classe || 'classe ?'} — `,
+          f.contacts.map(c => `${ENT.LIBELLE_LIEN[c.lien]} : ${c.civilite} ${c.prenom} ${c.nom}${c.mobile.length ? ' · ' + c.mobile.join(', ') : ''}${c.domicile.length ? ' · domicile ' + c.domicile.join(', ') : ''}`).join(' ; ') || 'aucun responsable')))),
+      h('div', { class: 'boutons serres' }, h('button', { disabled: !lisibles.length, onclick: async () => {
+        const b = structuredClone(a);
+        const le = new Date().toISOString();
+        for (const { f } of trouves) {
+          let e = rattacher(f, b.eleves);
+          if (!e) { e = { id: base.nouvelId(), nom: f.nom, prenom: f.prenom, naissance: f.naissance, classe: f.classe, inscrit: false, dossier: null }; b.eleves.push(e); }
+          e.contacts = f.contacts.map(({ civilite, nom, prenom, role, lien, mobile, domicile }) => ({ civilite, nom, prenom, role, lien, mobile, domicile }));
+          e.contactsLe = le;
+          if (!e.classe && f.classe) e.classe = f.classe;
+        }
+        const ok = await agir('Enregistrement chiffré de l\'annuaire…', async () => { await base.enregistrer([], null, b); return true; });
+        if (ok) { message(`Responsables et téléphones enregistrés pour ${trouves.length} élève(s).`); afficher('classes'); }
+      } }, 'Enregistrer dans l\'annuaire'))));
+  };
+
   // ---- annuaire
   const classes = [...new Set(a.eleves.map(e => e.classe).filter(Boolean))].sort();
   const recherche = h('input', { type: 'search', placeholder: 'Rechercher un élève…', value: filtreClasses.q, autocomplete: 'off' });
@@ -665,7 +719,7 @@ VUES.classes = c => {
       const etat = !d ? h('span', { class: 'muted' }, '—')
         : d.desiste ? h('span', { class: 'muted' }, 'désisté (dossier conservé)')
           : h('a', { href: '#', onclick: ev => { ev.preventDefault(); afficher('fiche', { id: d.id }); } }, pt(bilan(d, base.voyage).etat), ' ', aDesPieces(d) ? piecesDe(d).join(', ') : 'aucun document');
-      corps.append(h('tr', {}, h('td', {}, caseI), h('td', {}, h('b', {}, e.nom), ' ', e.prenom), h('td', {}, fr(e.naissance)), h('td', {}, e.classe), h('td', {}, etat)));
+      corps.append(h('tr', {}, h('td', {}, caseI), h('td', {}, h('b', {}, e.nom), ' ', e.prenom, e.contacts && e.contacts.length ? h('span', { class: 'muted', title: 'Responsables importés de l\'ENT' }, ` · ☎ ${e.contacts.length}`) : null), h('td', {}, fr(e.naissance)), h('td', {}, e.classe), h('td', {}, etat)));
     }
     if (!liste.length) corps.append(h('tr', {}, h('td', { colspan: 5, class: 'muted' }, a.eleves.length ? 'Aucun élève ne correspond.' : 'Annuaire vide : importez les classes ci-dessus.')));
     const parClasse = classes.map(k => { const l = a.eleves.filter(e => e.classe === k); return `${k} : ${l.filter(e => e.inscrit).length} inscrit(s) sur ${l.length}`; });
@@ -679,14 +733,23 @@ VUES.classes = c => {
       fichier, h('div', { class: 'boutons serres' }, h('button', { onclick: () => fichier.click() }, 'Choisir le fichier exporté…')),
       h('label', {}, 'Copier-coller'), zone, apercu,
       h('p', { class: 'hint' }, 'Supprimez le fichier exporté de l\'ordinateur après l\'import.'))),
+    h('section', {}, h('details', { open: a.eleves.length && !a.eleves.some(e => e.contacts) }, h('summary', {}, h('b', {}, 'Importer les fiches de l\'ENT (responsables et téléphones)')),
+      h('p', {}, 'Le PDF des fiches élèves de l\'ENT (une fiche par élève) : pour chaque élève, ses responsables légaux avec leur portable et le téléphone du domicile, convertis au format international (+33). Le numéro professionnel, les courriels et les adresses ne sont pas repris. Plusieurs fichiers à la fois possibles (un par classe) ; un nouvel import remplace les responsables déjà enregistrés pour ces élèves.'),
+      h('p', { class: 'hint' }, 'Toutes les fiches sont gardées (élèves non encore inscrits compris), chiffrées dans l\'annuaire, et servent aux deux applis. Le PDF est lu sur cet appareil, ni envoyé ni conservé : supprimez-le de l\'ordinateur après l\'import. Le lien (mère, père) est proposé d\'après la civilité.'),
+      fichierEnt, h('div', { class: 'boutons serres' }, h('button', { onclick: () => fichierEnt.click() }, 'Choisir le PDF de l\'ENT…')), apercuEnt)),
     h('section', {}, h('h2', {}, 'Annuaire des classes'),
       h('p', { class: 'hint' }, 'Ce n\'est pas la liste des voyageurs. Cochez « inscrit » pour les élèves qui partent : leur dossier est créé avec le nom de Pronote, provisoire jusqu\'à la lecture de leur pièce d\'identité, qui fait foi.'),
       recherche, h('div', { class: 'grille' }, h('div', {}, choixClasse), h('div', {}, choixVue)), resume,
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Inscrit'), h('th', {}, 'Nom (Pronote)'), h('th', {}, 'Né(e) le'), h('th', {}, 'Classe'), h('th', {}, 'Dossier'))), corps)),
     a.eleves.length && estAdmin() ? h('section', {}, h('h2', {}, 'Fin de la collecte'),
-      h('p', { class: 'hint' }, 'L\'annuaire contient des élèves qui ne partent pas : effacez-le dès que la liste des inscrits est stable. Les dossiers des voyageurs (et des désistés) sont conservés ; seule la recherche de classe disparaît.'),
-      h('div', { class: 'boutons serres' }, h('button', { class: 'danger', onclick: async () => {
-        if (!confirm('Effacer l\'annuaire des classes ? Les dossiers ne sont pas touchés.')) return;
+      h('p', { class: 'hint' }, 'L\'annuaire contient des élèves qui ne partent pas (avec leurs responsables et téléphones s\'ils ont été importés de l\'ENT). Quand la liste des voyageurs ne bougera plus (au plus tard au départ), retirez les élèves non inscrits : les inscrits restent, avec leurs téléphones, qui servent pendant le voyage. Après le voyage, effacez l\'annuaire : les dossiers ne sont pas touchés, la recherche de classe et les téléphones des responsables disparaissent.'),
+      h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', disabled: !a.eleves.some(e => !e.inscrit), onclick: async () => {
+        const n = a.eleves.filter(e => !e.inscrit).length;
+        if (!confirm(`Retirer de l'annuaire les ${n} élève(s) non inscrit(s), avec leurs responsables et téléphones ?\n\nLes inscrits restent, avec leurs téléphones.`)) return;
+        const b = structuredClone(a); b.eleves = b.eleves.filter(e => e.inscrit);
+        if (await agir('Enregistrement chiffré de l\'annuaire…', async () => { await base.enregistrer([], null, b); return true; })) { message(`${n} élève(s) non inscrit(s) retiré(s) de l'annuaire.`); afficher('classes'); }
+      } }, 'Retirer les non-inscrits'), h('button', { class: 'danger', onclick: async () => {
+        if (!confirm('Effacer tout l\'annuaire des classes, téléphones des responsables compris ? Les dossiers ne sont pas touchés.')) return;
         if (await agir('Effacement…', async () => { await base.effacerAnnuaire(); return true; })) { message('Annuaire effacé.'); afficher('classes'); }
       } }, 'Effacer l\'annuaire'))) : null);
   remplir();
@@ -1046,6 +1109,15 @@ VUES.fiche = (c, { id, brouillon }) => {
       h('div', { class: 'boutons serres' },
         h('button', { class: 'secondaire', onclick: () => { p.livret = { deuxNoms: deuxNoms.checked, ...signature() }; sauver('livret de famille reçu'); } }, p.livret ? 'Mettre à jour' : 'Livret reçu'),
         p.livret ? h('button', { class: 'danger', onclick: () => { archiver(p, 'livret'); p.livret = null; sauver('livret retiré'); } }, 'Retirer') : null)));
+    // responsables et téléphones importés de l'ENT (gardés dans l'annuaire, partagés avec le Carnet de route)
+    const ea = (p.annuaireId && entreeAnnuaire(p.annuaireId)) || base.annuaire.eleves.find(e => e.naissance === p.naissance && e.contacts && P.proche(e.nom, p.nom));
+    ap(c, h('section', {}, h('h2', {}, 'Responsables et téléphones'),
+      ea && ea.contacts && ea.contacts.length
+        ? [h('p', { class: 'hint' }, `Importés de l'ENT le ${fr(ea.contactsLe.slice(0, 10))}. Lien proposé d'après la civilité.`),
+          ea.contacts.map(k => h('div', { class: 'contact-ent' }, h('div', {}, h('b', {}, ENT.LIBELLE_LIEN[k.lien] || 'Contact'), ` : ${k.civilite} ${k.prenom} `, h('b', {}, k.nom), k.role && !/responsable/i.test(k.role) ? ` (${k.role})` : ''),
+            h('div', { class: 'boutons serres' }, [...k.mobile.map(n => ['portable', n]), ...k.domicile.map(n => ['domicile', n])].map(([t, n]) =>
+              h('a', { class: 'bouton secondaire', href: ENT.lienTel(n) }, `☎ ${n}`, h('span', { class: 'muted' }, ` ${t}`))))))]
+        : h('p', { class: 'muted' }, 'Aucun responsable importé : Élèves → Inscriptions → « Importer les fiches de l\'ENT ».')));
   } else {
     const eta = h('input', { type: 'checkbox', checked: p.eta && p.eta.obtenue });
     ap(c, h('section', {}, h('h2', {}, 'ETA (autorisation électronique britannique)'),

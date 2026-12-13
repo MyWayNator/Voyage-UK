@@ -39,6 +39,12 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 ## Fait
 
+### Mise à jour du 13/12/2026
+
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 13/12/2026 | Import des fiches de l'ENT dans Embarquement (demande de David, hors panier) | Élèves → Inscriptions → « Importer les fiches de l'ENT » : lecture du PDF sur l'appareil (mise en page validée par le diagnostic du 13/12/2026), plusieurs fichiers possibles ; rattachement aux élèves de l'annuaire (nom, prénom, date de naissance, y compris écrits tout en capitales), élèves absents ajoutés à l'annuaire avec leur classe ; **toutes les fiches gardées** (élèves pas encore inscrits compris, l'inscription n'étant pas close), chiffrées dans l'annuaire, **partagées avec le Carnet de route** ; par responsable : civilité, nom, prénom, rôle, lien proposé (M. → père, Mme → mère), portables et domicile au format international, **pas le numéro professionnel** ni courriel ni adresse ; un nouvel import remplace les responsables des élèves concernés. Dossier de l'élève : rubrique « Responsables et téléphones », numéros cliquables. Annuaire : ☎ et nombre de responsables. Fin de la collecte : nouveau bouton « Retirer les non-inscrits » (au départ ; les inscrits gardent leurs téléphones pour le voyage), « Effacer l'annuaire » après le voyage. |
+
 ### Mise à jour du 12/12/2026
 
 | N° | Ajoutée le | Modification | Détail |

@@ -197,3 +197,10 @@ header .moi span.muted { color: inherit; opacity: .8; }
 .galerie-chartes .bande i { flex: 1; }
 html[data-mode="sombre"] body.demo { --accent: #c39af0; --accent-ink: #1a1024; --sel: #33244a; }
 html[data-mode="clair"] body.demo { --accent: #7b3fbf; --accent-ink: #ffffff; --sel: #efe6fb; }
+
+/* responsables importés de l'ENT */
+.contact-ent { padding: 8px 0; border-top: 1px solid var(--line); }
+.contact-ent:first-of-type { border-top: 0; }
+.contact-ent .bouton { text-decoration: none; font-variant-numeric: tabular-nums; }
+.liste-fiches-ent { font-size: .9em; padding-left: 1.2em; }
+a.bouton.secondaire { background: transparent; color: var(--accent); }

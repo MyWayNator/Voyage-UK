@@ -6,6 +6,7 @@ Ce que fait cette version :
 - comptes des profs (administrateurs et profs), avec un mot de passe provisoire à changer à la première connexion ;
 - données chiffrées sur l'appareil avant tout envoi : le relais Google ne stocke que des fichiers illisibles ;
 - **annuaire des classes** importé de Pronote (un fichier pour toutes les classes ou une classe à la fois, sans doublon ; seuls Nom, Prénom, Né(e) le et Classe sont gardés). Ce n'est pas la liste des voyageurs : il sert à retrouver la classe et à inscrire ;
+- **fiches de l'ENT** (PDF, une fiche par élève) : import des responsables légaux avec leur portable et le téléphone du domicile, convertis au format international (+33) ; pas de numéro professionnel, ni courriel ni adresse ; rattachés aux élèves de l'annuaire (nom, prénom, date de naissance), élèves absents ajoutés ; lien mère / père proposé d'après la civilité ; affichés dans le dossier de l'élève, numéros cliquables ; gardés chiffrés dans l'annuaire (partagés avec le futur Carnet de route) ; « Retirer les non-inscrits » une fois la liste des voyageurs arrêtée ;
 - **case « inscrit »** dans l'annuaire : cocher crée le dossier (nom de Pronote provisoire) ; décocher un élève qui a des pièces demande confirmation de son désistement ; le dossier est conservé et l'élève peut être réintégré ;
 - **la pièce d'identité fait foi** : une fois validée, son nom remplace celui de Pronote ;
 - **nouvel élève par sa pièce** : le dossier est créé d'après la pièce, la classe retrouvée dans l'annuaire (même date de naissance, nom proche), puis le prof confirme ;
