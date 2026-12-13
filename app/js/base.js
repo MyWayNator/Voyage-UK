@@ -35,7 +35,7 @@ export class Base {
     this.url = url;
     this.versions = {};       // nom de fichier → version (empreinte MD5 côté relais)
     this.personnes = new Map();
-    this.annuaire = { eleves: [] };
+    this.annuaire = { eleves: [] }; this.photos = {};
     this.voyage = null;
     this.cle = null;
   }
@@ -73,6 +73,7 @@ export class Base {
   async charger(fichiers) {
     this.personnes = new Map();
     this.annuaire = { eleves: [] };
+    this.photos = {};
     this.versions = {};
     this.illisibles = [];
     for (const f of fichiers) {
@@ -81,6 +82,7 @@ export class Base {
         if (f.nom === 'cle-' + this.id) this.maCle = JSON.parse(f.contenu);
         else if (f.nom === 'voyage') this.voyage = { ...VOYAGE_DEFAUT, ...await C.dechiffrer(this.cle, f.nom, f.contenu) };
         else if (f.nom === 'annuaire') this.annuaire = await C.dechiffrer(this.cle, f.nom, f.contenu);
+        else if (f.nom === 'photos') this.photos = await C.dechiffrer(this.cle, f.nom, f.contenu);
         else if (f.nom.startsWith('p-')) { const p = await C.dechiffrer(this.cle, f.nom, f.contenu); migrerParents(p); this.personnes.set(p.id, p); }
       } catch (e) { this.illisibles.push(f.nom); }
     }
@@ -148,21 +150,25 @@ export class Base {
     p.maj = { le: new Date().toISOString(), par: this.id };
   }
   /** Enregistre des dossiers, et l'annuaire s'il est fourni, en une seule écriture (tout ou rien). */
-  async enregistrer(personnes, quoi, annuaire = null) {
+  async enregistrer(personnes, quoi, annuaire = null, photos = null) {
     const lot = [];
     for (const p of personnes) {
       if (quoi) this.trace(p, quoi);
       lot.push({ nom: 'p-' + p.id, contenu: await C.chiffrer(this.cle, 'p-' + p.id, p) });
     }
     if (annuaire) lot.push({ nom: 'annuaire', contenu: await C.chiffrer(this.cle, 'annuaire', annuaire) });
+    if (photos) lot.push({ nom: 'photos', contenu: await C.chiffrer(this.cle, 'photos', photos) });
     await this.ecrire(lot);
     for (const p of personnes) this.personnes.set(p.id, p);
     if (annuaire) this.annuaire = annuaire;
+    if (photos) this.photos = photos;
   }
   async effacerAnnuaire() {
     await this.appel('supprimer', { nom: 'annuaire' });
     delete this.versions.annuaire;
     this.annuaire = { eleves: [] };
+    if (this.versions.photos) { await this.appel('supprimer', { nom: 'photos' }); delete this.versions.photos; }
+    this.photos = {};
   }
   async supprimer(p) {
     await this.appel('supprimer', { nom: 'p-' + p.id });

@@ -68,7 +68,8 @@ const MESSAGES = {
   reserve_admin: 'Action réservée aux administrateurs.',
   dernier_admin: 'Impossible de retirer le dernier administrateur.',
   reseau: 'Relais injoignable : vérifiez la connexion internet et l\'adresse du relais.',
-  serveur: 'Erreur du relais.'
+  serveur: 'Erreur du relais.',
+  requete_invalide: 'Requête refusée par le relais. S\'il s\'agit des photos, le relais doit être mis à jour (mode d\'emploi, « Mettre à jour le relais »).'
 };
 
 /** Appel du relais : POST en text/plain (pas de requête préalable CORS). */

@@ -1,4 +1,6 @@
-# Voyage UK — appli de collecte (version 1)
+# Embarquement — appli de préparation du voyage (version 1)
+
+Appli des profs pour préparer le voyage avant le départ : dossiers, pièces, imports. (Le futur **Carnet de route**, pour le terrain, lira les mêmes données.)
 
 Adresse : https://mywaynator.github.io/Voyage-UK/app/
 
@@ -6,8 +8,12 @@ Ce que fait cette version :
 - comptes des profs (administrateurs et profs), avec un mot de passe provisoire à changer à la première connexion ;
 - données chiffrées sur l'appareil avant tout envoi : le relais Google ne stocke que des fichiers illisibles ;
 - **annuaire des classes** importé de Pronote (un fichier pour toutes les classes ou une classe à la fois, sans doublon ; seuls Nom, Prénom, Né(e) le et Classe sont gardés). Ce n'est pas la liste des voyageurs : il sert à retrouver la classe et à inscrire ;
-- **fiches de l'ENT** (PDF, une fiche par élève) : import des responsables légaux avec leur portable et le téléphone du domicile, convertis au format international (+33) ; pas de numéro professionnel, ni courriel ni adresse ; rattachés aux élèves de l'annuaire (nom, prénom, date de naissance), élèves absents ajoutés ; lien mère / père proposé d'après la civilité ; affichés dans le dossier de l'élève, numéros cliquables ; gardés chiffrés dans l'annuaire (partagés avec le futur Carnet de route) ; « Retirer les non-inscrits » une fois la liste des voyageurs arrêtée ;
-- **case « inscrit »** dans l'annuaire : cocher crée le dossier (nom de Pronote provisoire) ; décocher un élève qui a des pièces demande confirmation de son désistement ; le dossier est conservé et l'élève peut être réintégré ;
+- **fiches de l'ENT** (PDF, une fiche par élève) : import des responsables légaux avec leur portable et le téléphone du domicile, convertis au format international (+33) ; pas de numéro professionnel, ni courriel ni adresse ; rattachés aux élèves de l'annuaire (nom, prénom, date de naissance), élèves absents ajoutés ; lien mère / père proposé d'après la civilité ; affichés dans le dossier de l'élève, numéros cliquables ; gardés chiffrés dans l'annuaire (partagés avec le futur Carnet de route) ; « Retirer les non-inscrits » (téléphones et photos) une fois la liste des voyageurs arrêtée ;
+- **onglet Imports** (Élèves → Imports) : une seule zone pour tout ce qui s'importe : copier-coller de la liste Pronote, ou fichiers choisis ou glissés (plusieurs d'un coup), reconnus seuls (liste de classe, fiches de l'ENT, trombinoscope ; sinon « non reconnu », rien n'est enregistré) ; une carte par import avec son état ; familles d'accueil à venir ;
+- **trombinoscopes** (PDF de Pronote) : photos lues sur l'appareil, rattachées aux élèves de l'annuaire, vérifiées à l'écran puis gardées en vignettes chiffrées (fichier « photos » du relais) ; le PDF n'est ni envoyé ni conservé ; photo dans le dossier, 📷 dans l'annuaire ;
+- **santé et repas** dans le dossier de l'élève : PAI et traitement, allergie alimentaire, régime (aucun, sans porc, sans viande ; jamais de religion), éléments supplémentaires à cocher réglables (Réglages → Santé et repas) ; pastilles sous le nom ;
+- **téléphones et remarques** : responsables importés de l'ENT ou saisis à la main, corrigeables ; téléphone de l'élève ; remarques ; numéros convertis au format international (+33, +44), numéro illisible refusé ;
+- **case « inscrit »** (Élèves → Inscriptions) dans l'annuaire : cocher crée le dossier (nom de Pronote provisoire) ; décocher un élève qui a des pièces demande confirmation de son désistement ; le dossier est conservé et l'élève peut être réintégré ;
 - **la pièce d'identité fait foi** : une fois validée, son nom remplace celui de Pronote ;
 - **nouvel élève par sa pièce** : le dossier est créé d'après la pièce, la classe retrouvée dans l'annuaire (même date de naissance, nom proche), puis le prof confirme ;
 - dossier de chaque élève et de chaque adulte : pièce d'identité, AST, pièce du parent signataire, livret de famille, ETA des adultes, documents à refaire, notes, historique ;
@@ -31,7 +37,7 @@ Ce que fait cette version :
 - **mode démonstration** : bouton sur l'écran de connexion, voyage fictif complet dans le navigateur, rien n'est envoyé ; bandeau à rayures, couleur violette, onglet « [DÉMO] », filigrane sur les PDF ;
 - **texte fidèle à la pièce** : casse, accents, tirets, virgules et espaces reproduits tels qu'écrits (défauts de lecture corrigés, aucune mise en majuscules forcée) ;
 - **dates en chiffres** (jj/mm/aaaa) sur tous les appareils, iPhone compris ;
-- **navigation en quatre onglets** : Accueil, Élèves (voyageurs et inscriptions), Courriers & docs, Réglages ; sur téléphone en bas de l'écran ; sur ordinateur, liste des élèves à côté de la fiche ;
+- **navigation en quatre onglets** : Accueil, Élèves (Voyageurs, Imports, Inscriptions, Vérification), Courriers & docs, Réglages ; sur téléphone en bas de l'écran ; sur ordinateur, liste des élèves à côté de la fiche ;
 - **fiche réorganisée** : ce qui manque en haut, rubriques complètes repliées ;
 - **aide intégrée** : « ? » sur chaque écran, « Que faire ? » sur chaque alerte, page « Je veux… » (textes dans `js/aide.js`) ;
 - **pièces de la famille** dans le dossier de l'élève : élève, père, mère, autre responsable ; une carte au nom et prénom de l'élève est la sienne, une autre va dans « père » ou « mère » d'après le sexe indiqué ; le signataire de l'AST est retrouvé parmi eux ;
@@ -72,8 +78,18 @@ L'accès « Tout le monde » est nécessaire pour que l'appli puisse joindre le 
 2. L'écran « Créer le voyage » s'ouvre : nom, établissement, dates. La clé de chiffrement du voyage est créée sur l'appareil.
 3. Réglages → « Ajouter un compte » pour le second administrateur (rôle Administrateur) puis pour les collègues. L'appli affiche un lien, l'identifiant et un mot de passe provisoire à transmettre de vive voix ou par un canal sûr.
 
-### Mise à jour du script du relais
-Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `PREMIER_ADMIN`, puis « Déployer » → « Gérer les déploiements » → modifier → « Nouvelle version ». L'adresse ne change pas.
+### Mettre à jour le relais
+Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `PREMIER_ADMIN`, puis « Déployer » → « Gérer les déploiements » → modifier (crayon) → Version : « Nouvelle version » → « Déployer ». L'adresse ne change pas.
+
+**Mise à jour du 13/12/2026 (photos des trombinoscopes)** : une seule ligne change, celle qui liste les noms de fichiers acceptés. Dans l'éditeur Apps Script, remplacer
+```
+const NOM_AUTORISE = /^(voyage|annuaire|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+```
+par
+```
+const NOM_AUTORISE = /^(voyage|annuaire|photos|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+```
+enregistrer, puis redéployer comme ci-dessus. Sans cette mise à jour, l'enregistrement des photos est refusé (« Requête refusée par le relais »), le reste fonctionne.
 
 ## Transférer vers un autre compte Google
 1. Réglages → « Télécharger une sauvegarde » (fichier chiffré).
@@ -105,6 +121,7 @@ Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simu
 - dépôt en lot d'un PDF de 5 photocopies, chacune attribuée au bon élève ;
 - CNI puis passeport du même élève (passeport proposé), même CNI photographiée deux fois, AST refaite, pièces des deux parents (bascule sur le signataire), pièce volée, envoi noté puis pièce changée, courrier PDF ;
 - AST remplie en ligne lue (6 champs sur 6) et AST manuscrite reconnue ; CEAM lue ; suppression définitive ; pastille ; rester connecté (reprise, mot de passe redemandé, oubli à la déconnexion) ; mode démonstration sans aucune requête hors du site ;
+- import par l'onglet Imports (copier-coller, fiches de l'ENT, trombinoscope, fichier non reconnu), photos enregistrées puis retirées avec les non-inscrits, santé et repas (éléments réglables), responsables saisis à la main, numéros refusés ou convertis ;
 - sauvegarde.
 
 Aucun nom ni mot de passe ne se retrouve en clair dans ce que stocke le relais.

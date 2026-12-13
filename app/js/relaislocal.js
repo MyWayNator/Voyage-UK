@@ -3,7 +3,7 @@
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
-const NOM_AUTORISE = /^(voyage|annuaire|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+const NOM_AUTORISE = /^(voyage|annuaire|photos|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
 const proprietaireCle = n => n.startsWith('cle-') ? n.slice(4) : null;
 
 export class RelaisLocal {

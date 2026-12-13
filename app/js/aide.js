@@ -15,11 +15,18 @@ export const ECRANS = {
     'Les filtres montrent une classe, les adultes, les dossiers incomplets ou les désistés.',
     'Les points de couleur, dans l\'ordre : état global, pièce d\'identité, AST, pièce du parent, livret.'],
     piege: 'Un élève qui n\'apparaît pas n\'est peut-être pas encore inscrit : voyez l\'onglet Inscriptions.' },
-  classes: { titre: 'Inscriptions (listes de classe)', lignes: [
-    'Importez l\'export Pronote des classes concernées : un seul fichier ou une classe à la fois, sans doublon.',
+  imports: { titre: 'Imports', lignes: [
+    'Collez dans la zone la liste copiée dans Pronote, ou choisissez (ou glissez) des fichiers : liste de classe (CSV, texte), trombinoscope (PDF), fiches de l\'ENT (PDF).',
+    'L\'appli reconnaît ce qu\'elle reçoit, l\'annonce, puis ouvre la bonne carte avec un aperçu : rien n\'est enregistré avant votre validation.',
+    'Ordre conseillé : listes de classe (ou fiches de l\'ENT), puis trombinoscopes, dont les photos sont rattachées aux élèves de l\'annuaire.',
+    'Chaque carte affiche où vous en êtes (ex. « 52 inscrits sur 58 avec photo »). Les fichiers sont lus sur l\'appareil, ni envoyés ni conservés.'],
+    piege: 'Supprimez de l\'ordinateur les fichiers importés (listes, fiches, trombinoscopes) : ils contiennent des données personnelles.' },
+  classes: { titre: 'Inscriptions', lignes: [
+    'L\'annuaire des classes importées (onglet Imports), avec ☎ quand les responsables sont connus et 📷 quand la photo l\'est.',
     'Cochez « inscrit » pour chaque élève qui part : son dossier est créé avec le nom de Pronote, provisoire.',
-    'Décocher un élève qui a déjà des pièces enregistre son désistement ; recocher le réintègre.'],
-    piege: 'Ces listes ne sont pas les voyageurs : seuls les élèves cochés partent. Effacez-les quand les inscriptions sont stables.' },
+    'Décocher un élève qui a déjà des pièces enregistre son désistement ; recocher le réintègre.',
+    'Quand la liste des voyageurs est arrêtée : « Retirer les non-inscrits » (administrateur) ; après le voyage : « Effacer l\'annuaire ».'],
+    piege: 'Ces listes ne sont pas les voyageurs : seuls les élèves cochés partent.' },
   fiche: { titre: 'Dossier d\'un voyageur', lignes: [
     'En haut, ce qui manque : touchez « Que faire ? » pour savoir comment le régler.',
     'Tout ce que vous photographiez ici est rattaché à ce voyageur. Une carte au nom et prénom de l\'élève est la sienne ; une autre carte est celle d\'un parent, rangée dans « père » ou « mère » d\'après le sexe indiqué.',
@@ -61,6 +68,7 @@ export const ECRANS = {
   reglages: { titre: 'Réglages', lignes: [
     'Le voyage : dates, responsable, CEAM demandée ou non.',
     'Ce qu\'on demande : autres documents (fiche sanitaire…) et échéancier.',
+    'Santé et repas : éléments supplémentaires à cocher dans le dossier de chaque élève (sans gluten…).',
     'Mon compte : votre charte graphique (couleurs et logo, pour vous seul), le mode clair ou sombre, votre pastille, votre mot de passe.',
     'Comptes des profs (administrateurs), la sauvegarde.'],
     piege: 'Faites une sauvegarde chaque semaine et rangez-la sur une clé USB.' },
@@ -110,14 +118,22 @@ export function queFaire(item, p) {
 
 export const TACHES = [
   { titre: 'Inscrire les élèves qui partent', aller: ['classes'], etapes: [
-    'Exportez de Pronote les classes concernées (Nom, Prénom, Né(e) le, Classe).',
-    'Élèves → Inscriptions → « Choisir le fichier exporté… » puis « Ajouter à l\'annuaire ».',
-    'Cochez « inscrit » pour chaque élève qui part.'] },
-  { titre: 'Importer les téléphones des parents (fiches de l\'ENT)', aller: ['classes'], etapes: [
+    'Dans Pronote, copiez la liste des élèves des classes concernées (Nom, Prénom, Né(e) le, Classe).',
+    'Élèves → Imports : collez-la dans la zone, vérifiez l\'aperçu puis « Ajouter à l\'annuaire ».',
+    'Élèves → Inscriptions : cochez « inscrit » pour chaque élève qui part.'] },
+  { titre: 'Importer les téléphones des parents (fiches de l\'ENT)', aller: ['imports'], etapes: [
     'Téléchargez de l\'ENT le PDF des fiches élèves (une fiche par élève, avec les contacts légaux), une classe à la fois si besoin.',
-    'Élèves → Inscriptions → « Importer les fiches de l\'ENT » → « Choisir le PDF de l\'ENT… » (plusieurs fichiers possibles).',
+    'Élèves → Imports → « Choisir des fichiers… » (ou glissez-les sur la zone) : l\'appli reconnaît les fiches de l\'ENT.',
     'Vérifiez l\'aperçu (élèves retrouvés, à ajouter, sans portable) puis « Enregistrer dans l\'annuaire ». Supprimez ensuite le PDF de l\'ordinateur.',
-    'Les responsables et leurs numéros apparaissent dans le dossier de chaque élève, numéros cliquables pour appeler.'] },
+    'Les responsables et leurs numéros apparaissent dans le dossier de chaque élève (« Téléphones et remarques »), numéros cliquables ; on peut aussi les corriger ou les saisir à la main.'] },
+  { titre: 'Importer les photos (trombinoscope)', aller: ['imports'], etapes: [
+    'Importez d\'abord les listes de classe (ou les fiches de l\'ENT) : les photos sont rattachées aux élèves de l\'annuaire.',
+    'Téléchargez de Pronote le trombinoscope en PDF, une classe par page.',
+    'Élèves → Imports → « Choisir des fichiers… » : vérifiez chaque photo et son nom, puis « Enregistrer les photos ».'] },
+  { titre: 'Noter la santé et les repas d\'un élève', aller: ['voyageurs'], etapes: [
+    'Ouvrez le dossier de l\'élève : rubrique « Santé et repas ».',
+    'PAI (avec le traitement du sac PAI), allergie alimentaire (lesquelles), régime (sans porc, sans viande), puis les éléments ajoutés dans Réglages.',
+    'Les pastilles PAI, Allergie, régime apparaissent sous le nom de l\'élève.'] },
   { titre: 'Un élève m\'apporte ses documents', aller: ['voyageurs'], etapes: [
     'Élèves : tapez trois lettres de son nom, puis Entrée.',
     'Dans son dossier : « Prendre une photo » pour chaque document (sa pièce, celle du parent, l\'AST, la CEAM).',

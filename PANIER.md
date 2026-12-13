@@ -5,8 +5,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| 1 | 12/12/2026 | Renommer l'appli de saisie « Embarquement » | Nom affiché partout (titre de l'onglet du navigateur, bandeau, écran de connexion, aide, LISEZMOI, README) : « Embarquement », avec le nom du voyage du réglage (« Normandie-Londres ») en sous-titre. L'adresse (`/app/`), le dépôt et les branches ne changent pas. |
-| 2 | 13/12/2026 | Regrouper tous les imports en un seul endroit | **Un onglet « Imports » dans Élèves**, séparé de l'onglet « Inscriptions », qui ne garde que la liste des élèves de l'annuaire avec les cases « inscrit » (choix de David, 13/12/2026 ; le moins d'onglets possible par ailleurs). Dans « Imports », en haut, **une seule zone de dépôt** qui accepte un fichier (choisi ou glissé) **ou un copier-coller** (Pronote permet de copier la liste, pas de l'exporter) ; l'appli reconnaît seule ce qu'elle reçoit : texte ou CSV → liste de classe Pronote ; PDF avec photos et noms → trombinoscope ; PDF avec « Contacts légaux » → fiches de l'ENT ; sinon « fichier non reconnu », rien n'est enregistré. Elle annonce ce qu'elle a reconnu puis montre l'aperçu à valider. En dessous, **une carte repliable par import**, avec son état (ex. « 52 photos sur 58 voyageurs ») et son propre bouton : listes de classe, fiches de l'ENT, trombinoscopes, puis familles d'accueil (quand le format sera connu). **Trombinoscopes** : toutes les photos gardées (élèves non inscrits compris), réduites en vignettes et chiffrées dans l'annuaire, comme les téléphones ; « Retirer les non-inscrits » les supprime aussi. Photo sans élève correspondant : signalée (« importez d'abord la liste »). Le dépôt des pièces d'identité reste à part (Dépôt en lot, dossier de l'élève). **Principe (David, 13/12/2026)** : tout ce qui s'importe s'importe une seule fois, dans Embarquement ; le Carnet de route ne fait que lire (y compris la liste des familles d'accueil du voyagiste). |
+| — | | (panier vide) | |
 
 ## Rappels pour David (rien à coder)
 
@@ -39,6 +38,14 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 | Liste d'appel pendant le voyage (module) | Inutile (12/12/2026) : chaque adulte a la liste de son groupe, qui suffit pour compter. |
 
 ## Fait
+
+### Mise à jour « Embarquement » du 13/12/2026
+
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 12/12/2026 | L'appli de saisie s'appelle « Embarquement » | Titre de l'onglet, bandeau, écran de connexion, aide, LISEZMOI, README ; le nom du voyage (réglage) en sous-titre dans le bandeau. Adresse `/app/` inchangée. |
+| 2 | 13/12/2026 | Onglet « Imports » dans Élèves | Séparé de « Inscriptions » (qui ne garde que l'annuaire, les cases « inscrit » et la fin de la collecte). Une zone de dépôt : copier-coller de Pronote ou fichiers (choisis ou glissés, plusieurs d'un coup), reconnus seuls : liste de classe, fiches de l'ENT, trombinoscope, ou « non reconnu » (rien n'est enregistré). Une carte repliable par import avec son état : listes de classe, fiches de l'ENT, trombinoscopes, familles d'accueil (à venir). **Trombinoscopes** : photos lues dans le PDF sur l'appareil, aperçu photo par photo avec l'élève rattaché, vignettes WebP chiffrées dans un fichier « photos » du relais, toutes gardées (non-inscrits compris) ; « Retirer les non-inscrits » les supprime aussi ; 📷 dans l'annuaire, photo dans le dossier. **Mise à jour du relais nécessaire** (nom de fichier « photos »). |
+| 3 | 12/12/2026 | Fiche élève, partie « avant le départ » | **Santé et repas** : PAI et traitement, allergie alimentaire et lesquelles, régime (aucun, sans porc, sans viande), plus des éléments à cocher réglables (Réglages → Santé et repas) ; pastilles sous le nom. **Téléphones et remarques** : responsables (importés de l'ENT ou saisis à la main, corrigeables), téléphone de l'élève, remarques ; tout numéro converti au format international (+33, +44) ou refusé à la saisie. |
 
 ### Mise à jour du 13/12/2026
 

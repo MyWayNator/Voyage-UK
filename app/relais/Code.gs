@@ -107,9 +107,10 @@ function identifier(id, jeton) {
 // ---------- Droits sur les fichiers ----------
 // voyage : réglages communs (lus et modifiés par tous, supprimés par un admin)
 // annuaire : liste des classes (modifiée par tous, effacée par un admin)
+// photos : vignettes des trombinoscopes (modifiées par tous, effacées par un admin)
 // p-<uuid> : dossiers des voyageurs (tous)
 // cle-<id> : clé emballée d'un prof (lue et modifiée par lui seul, ou par un admin ; supprimée par un admin)
-const NOM_AUTORISE = /^(voyage|annuaire|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+const NOM_AUTORISE = /^(voyage|annuaire|photos|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
 const proprietaireCle = nom => nom.indexOf('cle-') === 0 ? nom.slice(4) : null;
 function peutEcrire(nom, qui) {
   const p = proprietaireCle(nom);
