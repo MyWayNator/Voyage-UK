@@ -14,6 +14,7 @@ L'appli est dans [`app/`](app/).
 | [`app/`](app/) | **L'appli** : comptes des profs, données chiffrées, inscriptions, dossiers, lecture des pièces, AST et CEAM, contrôles, vérification, courriers et listes PDF, aide intégrée, mode démonstration. Relais : [`app/relais/Code.gs`](app/relais/Code.gs). Mise en service : [LISEZMOI](app/LISEZMOI.md). |
 | [`outils/test-documents/`](outils/test-documents/) | Prototype de remplissage des documents officiels (Home Office, Irish Ferries) sur données fictives. |
 | [`outils/trombinoscope/`](outils/trombinoscope/) | Diagnostic du trombinoscope en PDF : vérifie, sur l'appareil, que chaque photo et le nom de l'élève peuvent être extraits ; bilan anonymisé (aucune photo ni aucun nom). |
+| [`outils/fiches-ent/`](outils/fiches-ent/) | Diagnostic des fiches élèves de l'ENT en PDF (responsables et coordonnées) : lu sur l'appareil ; bilan où seuls les intitulés restent en clair (noms, adresses, numéros et courriels masqués). |
 | [`PANIER.md`](PANIER.md) | Les modifications demandées, regroupées par mises à jour. |
 
 Appli : https://mywaynator.github.io/Voyage-UK/app/

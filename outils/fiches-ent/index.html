@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Diagnostic des fiches de l'ENT</title>
+<link rel="stylesheet" href="../trombinoscope/trombi.css">
+</head>
+<body>
+<main>
+  <h1>Diagnostic des fiches de l'ENT</h1>
+  <p class="intro">Cette page examine le PDF de l'ENT (une fiche par élève, avec ses responsables et leurs coordonnées) pour préparer la lecture des <strong>téléphones des parents</strong>.
+  Le fichier est lu <strong>uniquement sur cet appareil</strong> : il n'est ni envoyé, ni enregistré, et tout disparaît en fermant la page.</p>
+
+  <label class="depot">
+    <input type="file" id="fichier" accept="application/pdf,.pdf">
+    <span>Choisir le PDF des fiches</span>
+  </label>
+  <p id="etat" class="etat" role="status"></p>
+
+  <section id="bilan-zone" hidden>
+    <h2>Bilan anonymisé à renvoyer</h2>
+    <p class="muted">Il ne garde en clair que les intitulés (Responsable, Téléphone, Mère…) ; les noms, adresses, numéros et courriels sont remplacés par leur forme (NOM, Prénom, ⟨tél-portable⟩…). <strong>Relisez-le avant de l'envoyer</strong> : aucun nom ni numéro ne doit y apparaître.</p>
+    <pre id="bilan"></pre>
+    <button id="copier" type="button">Copier le bilan</button> <span id="copie" class="muted" role="status"></span>
+  </section>
+
+  <section id="resultat-zone" hidden>
+    <h2>Le texte lu, page par page</h2>
+    <p class="muted">Affiché pour vous seul, sur cet écran. Vérifiez que le texte est bien lu (accents, numéros complets). Ne copiez pas cette partie.</p>
+    <div id="resultat"></div>
+  </section>
+</main>
+<script type="module" src="fiches.js"></script>
+</body>
+</html>
