@@ -11,7 +11,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | Ajouté le | Rappel |
 | --- | --- |
-| 11/12/2026 | Effacer sur GitHub (page « Branches » du dépôt) les branches de travail devenues inutiles : `export-liste-eleves` et `panier-en-cours`. **Garder** `main` (l'appli publiée) et `archive-pages-de-test` (anciennes pages de test). |
+| — | (aucun rappel en cours ; branches inutiles effacées le 13/12/2026) |
 
 ## En réserve (à discuter avec les collègues)
 
