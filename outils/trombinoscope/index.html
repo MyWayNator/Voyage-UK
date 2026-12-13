@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Diagnostic du trombinoscope</title>
+<link rel="stylesheet" href="trombi.css">
+</head>
+<body>
+<main>
+  <h1>Diagnostic du trombinoscope</h1>
+  <p class="intro">Cette page vérifie si l'appli saura retrouver, dans votre trombinoscope en PDF, <strong>chaque photo et le nom de l'élève</strong>.
+  Le fichier est lu <strong>uniquement sur cet appareil</strong> : il n'est ni envoyé, ni enregistré, et tout disparaît en fermant la page.</p>
+
+  <label class="depot">
+    <input type="file" id="fichier" accept="application/pdf,.pdf">
+    <span>Choisir le trombinoscope (PDF)</span>
+  </label>
+  <p id="etat" class="etat" role="status"></p>
+
+  <section id="bilan-zone" hidden>
+    <h2>Bilan anonymisé à renvoyer</h2>
+    <p class="muted">Il ne contient ni photo, ni nom : seulement la mise en page et la forme des noms (NOM, Prénom…). Relisez-le avant de l'envoyer.</p>
+    <pre id="bilan"></pre>
+    <button id="copier" type="button">Copier le bilan</button> <span id="copie" class="muted" role="status"></span>
+  </section>
+
+  <section id="resultat-zone" hidden>
+    <h2>Ce que l'appli a trouvé</h2>
+    <p class="muted">Affiché pour vous seul, sur cet écran. Vérifiez que chaque photo correspond bien au nom écrit dessous. Ne copiez pas cette partie.</p>
+    <div id="resultat"></div>
+  </section>
+</main>
+<script type="module" src="trombi.js"></script>
+</body>
+</html>
