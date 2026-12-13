@@ -5,7 +5,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| — | | (panier vide) | |
+| 1 | 13/12/2026 | Rattacher à la main et fusionner les doublons de l'annuaire | **Cas rencontré (13/12/2026)** : une élève avec une date de naissance différente dans Pronote et dans l'ENT ; l'import de l'ENT l'a ajoutée une seconde fois à l'annuaire (classe 3ROME, ancien nom de la 3MONT), puis sa photo du trombinoscope est restée « sans élève correspondant » (deux élèves du même nom, l'appli ne choisit pas). **1. Rattacher à la main** : dans l'aperçu d'un import (fiches de l'ENT, trombinoscope), chaque fiche ou photo non retrouvée a un menu pour choisir l'élève de l'annuaire (ou « ajouter à l'annuaire » / « ignorer ») ; le bandeau « Sans élève correspondant » donne la vraie raison (aucun élève, ou plusieurs élèves du même nom). **2. Fusionner deux lignes** dans Inscriptions : on choisit deux lignes qui désignent le même élève, on garde la bonne date de naissance et la bonne classe ; téléphones, photo, inscription et dossier sont réunis sur une seule ligne, l'autre est supprimée. Sert d'une année sur l'autre (changements de nom de classe, erreurs de saisie). |
 
 ## Rappels pour David (rien à coder)
 
