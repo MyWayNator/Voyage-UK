@@ -108,9 +108,10 @@ function identifier(id, jeton) {
 // voyage : réglages communs (lus et modifiés par tous, supprimés par un admin)
 // annuaire : liste des classes (modifiée par tous, effacée par un admin)
 // photos : vignettes des trombinoscopes (modifiées par tous, effacées par un admin)
+// repartition : familles d'accueil et groupes (Carnet de route ; modifiée par tous, effacée par un admin)
 // p-<uuid> : dossiers des voyageurs (tous)
 // cle-<id> : clé emballée d'un prof (lue et modifiée par lui seul, ou par un admin ; supprimée par un admin)
-const NOM_AUTORISE = /^(voyage|annuaire|photos|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+const NOM_AUTORISE = /^(voyage|annuaire|photos|repartition|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
 const proprietaireCle = nom => nom.indexOf('cle-') === 0 ? nom.slice(4) : null;
 function peutEcrire(nom, qui) {
   const p = proprietaireCle(nom);
@@ -139,6 +140,36 @@ function traiter(req, qui) {
         fichiers.push({ nom: f.getName(), contenu: contenu, version: empreinteTexte(contenu, 'MD5') });
       }
       return { ok: true, id: qui.id, role: qui.role, fichiers: fichiers };
+    }
+
+    case 'versions': {
+      // versions seules (Carnet de route : ne recharger que ce qui a changé)
+      const versions = [];
+      const it = dossier().getFiles();
+      while (it.hasNext()) {
+        const f = it.next();
+        const p = proprietaireCle(f.getName());
+        if (p !== null && p !== qui.id) continue;
+        versions.push({ nom: f.getName(), version: empreinteTexte(f.getBlob().getDataAsString('UTF-8'), 'MD5') });
+      }
+      return { ok: true, id: qui.id, role: qui.role, versions: versions };
+    }
+
+    case 'lire': {
+      // contenu de quelques fichiers nommés
+      const noms = req.noms;
+      if (!Array.isArray(noms) || noms.length > 300) return { ok: false, erreur: 'requete_invalide' };
+      const fichiers = [];
+      for (const nom of noms) {
+        if (!nomValide(nom)) return { ok: false, erreur: 'requete_invalide', nom: nom };
+        const p = proprietaireCle(nom);
+        if (p !== null && p !== qui.id) continue;
+        const f = fichier(nom);
+        if (!f) continue;
+        const contenu = f.getBlob().getDataAsString('UTF-8');
+        fichiers.push({ nom: nom, contenu: contenu, version: empreinteTexte(contenu, 'MD5') });
+      }
+      return { ok: true, fichiers: fichiers };
     }
 
     case 'ecrireLot': {

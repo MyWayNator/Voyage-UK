@@ -3,7 +3,7 @@
 const enc = new TextEncoder();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
-const NOM_AUTORISE = /^(voyage|annuaire|photos|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
+const NOM_AUTORISE = /^(voyage|annuaire|photos|repartition|p-[0-9a-f-]{36}|cle-[a-z0-9._-]{2,40})$/;
 const proprietaireCle = n => n.startsWith('cle-') ? n.slice(4) : null;
 
 export class RelaisLocal {
@@ -21,6 +21,21 @@ export class RelaisLocal {
         const fichiers = [];
         for (const [nom, contenu] of this.fichiers) { const p = proprietaireCle(nom); if (p !== null && p !== qui.id) continue; fichiers.push({ nom, contenu, version: await sha(contenu) }); }
         return { ok: true, id: qui.id, role: qui.role, fichiers };
+      }
+      case 'versions': {
+        const versions = [];
+        for (const [nom, contenu] of this.fichiers) { const p = proprietaireCle(nom); if (p !== null && p !== qui.id) continue; versions.push({ nom, version: await sha(contenu) }); }
+        return { ok: true, id: qui.id, role: qui.role, versions };
+      }
+      case 'lire': {
+        if (!Array.isArray(req.noms) || req.noms.length > 300) return { ok: false, erreur: 'requete_invalide' };
+        const fichiers = [];
+        for (const nom of req.noms) {
+          if (!NOM_AUTORISE.test(nom || '')) return { ok: false, erreur: 'requete_invalide', nom };
+          const p = proprietaireCle(nom); if (p !== null && p !== qui.id) continue;
+          if (this.fichiers.has(nom)) fichiers.push({ nom, contenu: this.fichiers.get(nom), version: await sha(this.fichiers.get(nom)) });
+        }
+        return { ok: true, fichiers };
       }
       case 'ecrireLot': {
         const lot = req.fichiers;

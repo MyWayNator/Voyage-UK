@@ -1,6 +1,6 @@
 # Embarquement — appli de préparation du voyage (version 1)
 
-Appli des profs pour préparer le voyage avant le départ : dossiers, pièces, imports. (Le futur **Carnet de route**, pour le terrain, lira les mêmes données.)
+Appli des profs pour préparer le voyage avant le départ : dossiers, pièces, imports. Le **Carnet de route** ([`carnet-de-route/`](../carnet-de-route/LISEZMOI.md)), pour le terrain, lit les mêmes données.
 
 Adresse : https://mywaynator.github.io/Voyage-UK/app/
 
@@ -81,6 +81,8 @@ L'accès « Tout le monde » est nécessaire pour que l'appli puisse joindre le 
 
 ### Mettre à jour le relais
 Pour remplacer `Code.gs` par une version plus récente, garder son propre bloc `PREMIER_ADMIN`, puis « Déployer » → « Gérer les déploiements » → modifier (crayon) → Version : « Nouvelle version » → « Déployer ». L'adresse ne change pas.
+
+**Mise à jour du 14/12/2026 (Carnet de route)** : `Code.gs` change davantage (fichier « repartition », demandes « versions » et « lire ») : remplacer **tout** le fichier par la nouvelle version, puis recoller ses deux lignes du bloc `PREMIER_ADMIN`, enregistrer et redéployer comme ci-dessus. Détail : [Carnet de route, LISEZMOI](../carnet-de-route/LISEZMOI.md). Cette version comprend aussi la mise à jour du 13/12/2026.
 
 **Mise à jour du 13/12/2026 (photos des trombinoscopes)** : une seule ligne change, celle qui liste les noms de fichiers acceptés. Dans l'éditeur Apps Script, remplacer
 ```

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src 'self' blob: data:; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#2f5fb3">
+<title>Carnet de route</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone-192.png">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="../app/app.css">
+<link rel="stylesheet" href="carnet.css">
+</head>
+<body>
+<header id="barre" class="hidden">
+  <div class="titre"><img class="logo-charte" data-taille="96" alt="" width="34" height="34"><span>Carnet de route<small id="sousTitre"></small></span></div>
+  <nav aria-label="Navigation principale">
+    <button data-vue="eleves"><span class="ico" aria-hidden="true">☰</span><span>Élèves</span></button>
+    <button data-vue="familles"><span class="ico" aria-hidden="true">⌂</span><span>Familles</span></button>
+    <button data-vue="preparation"><span class="ico" aria-hidden="true">⇄</span><span>Préparation</span></button>
+    <button data-vue="compte"><span class="ico" aria-hidden="true">●</span><span>Mon compte</span></button>
+  </nav>
+  <div class="etat-donnees"><span id="etat" class="etat"></span><button id="btnActualiser" class="petit secondaire" title="Actualiser" aria-label="Actualiser">↻</button></div>
+</header>
+<main id="contenu"></main>
+<div id="message" class="hidden" role="status"></div>
+<div id="attente" class="hidden"><div><span id="attenteTexte">Patientez…</span></div></div>
+<script type="module" src="js/carnet.js"></script>
+</body>
+</html>

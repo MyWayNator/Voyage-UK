@@ -51,6 +51,7 @@ export function enInternational(num) {
   if (d.startsWith('00')) d = '+' + d.slice(2);
   if (/^\+330/.test(d)) d = '+33' + d.slice(4);
   if (/^0[1-9]\d{8}$/.test(d)) d = '+33' + d.slice(1);
+  if (/^0[1-9]\d{9}$/.test(d)) d = '+44' + d.slice(1);   // numéro britannique écrit à l'anglaise (07700 900123)
   if (/^\+33[1-9]\d{8}$/.test(d)) return d.replace(/^\+33(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '+33 $1 $2 $3 $4 $5');
   if (/^\+440?7\d{9}$/.test(d) || /^\+44\d{9,10}$/.test(d)) return d.replace(/^\+440?/, '+44').replace(/^\+44(\d{4})(\d+)$/, '+44 $1 $2');
   return null;
