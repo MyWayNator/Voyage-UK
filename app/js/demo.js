@@ -71,7 +71,10 @@ function jeu(v) {
       Pi.ajouter(p, 'ast', { enfantNom: nom, enfantPrenoms: prenoms, signataireNom: parent.nom, signatairePrenoms: parent.prenoms, qualite: sexeParent === 'F' ? 'mère' : 'père',
         telephone: `06 ${pad(10 + s)} ${pad(20 + s % 70)} ${pad(30 + s % 60)} ${pad(40 + s % 50)}`, courriel: `parent${s}@example.org`, finValidite: fin, dateSignature: iso(2026, 11, 5), signee: true, ...signe(par, jours) });
       const expParent = s === 44 ? iso(2024, 9, 1) : iso(2030 + s % 4, 3, 3);
-      Pi.ajouter(p, sexeParent === 'F' ? 'mere' : 'pere', piece({ format: 'TD1', ...parent, numero: num(9), expiration: expParent }, par, jours));
+      // délivrée 10 ans avant, la veille de l'expiration ; partie 5 de l'AST : même date, sauf deux cas (autre pièce, date non saisie)
+      const delivParent = iso(+expParent.slice(0, 4) - 10, +expParent.slice(5, 7), +expParent.slice(8) + 1);
+      Object.assign(p.ast, { pieceType: 'cni', ...(s === 27 ? {} : { pieceDelivrance: s === 26 ? iso(2019, 6, 12) : delivParent }) });
+      Pi.ajouter(p, sexeParent === 'F' ? 'mere' : 'pere', piece({ format: 'TD1', ...parent, numero: num(9), expiration: expParent, delivrance: delivParent }, par, jours));
     }
     if ([30, 31, 32, 33].includes(s)) p.livret = { deuxNoms: true, validePar: par, valideLe: ilYa(jours) };
     if (s % 6 !== 5) Pi.ajouter(p, 'ceam', { nom, prenoms: prenoms.split(', ').join(' '), naissance, expiration: iso(2028, 12, 31), etats: { nom: 'vert', prenoms: 'vert', naissance: 'vert', expiration: 'vert' }, ...signe(par, jours) });
@@ -85,8 +88,8 @@ function jeu(v) {
     if (s === 45) Pi.ajouter(p, 'identite', piece({ format: 'TD3', nom, prenoms, sexe: p.sexe, naissance, nat: 'DZA', numero: '18' + String(3400000 + s * 77), expiration: iso(2032, 2, 14) }, par, 3), false);
     if (s === 29) {   // AST refaite par l'autre parent : la pièce du signataire est retenue d'office
       const autre = { nom, prenoms: choix(PRENOMS_PARENTS.M), sexe: 'M', naissance: iso(1978, 4, 4) };
-      Pi.ajouter(p, 'pere', piece({ format: 'TD3', ...autre, numero: `21XY${String(70000 + s).slice(-5)}`, expiration: iso(2031, 1, 1) }, par, 2));
-      Pi.ajouter(p, 'ast', { ...p.ast, signataireNom: autre.nom, signatairePrenoms: autre.prenoms, qualite: 'père', finValidite: iso(2027, 7, 1), ...signe(par, 2) }, true);
+      Pi.ajouter(p, 'pere', piece({ format: 'TD3', ...autre, numero: `21XY${String(70000 + s).slice(-5)}`, expiration: iso(2031, 1, 1), delivrance: iso(2021, 1, 2) }, par, 2));
+      Pi.ajouter(p, 'ast', { ...p.ast, signataireNom: autre.nom, signatairePrenoms: autre.prenoms, qualite: 'père', finValidite: iso(2027, 7, 1), pieceType: 'passeport', pieceDelivrance: iso(2021, 1, 2), ...signe(par, 2) }, true);
     }
     if (s === 12) Pi.invalider(p, 'identite', p.identite.uid, 'perte (déclarée par la famille)', par) && Pi.ajouter(p, 'identite', piece({ format: 'TD1', nom, prenoms, sexe: p.sexe, naissance, numero: num(9), expiration: iso(2036, 1, 1) }, par, 1));
     if (s === 20) p.aRefaire = [{ motif: 'photocopie de la pièce du parent illisible', par, le: ilYa(4) }];

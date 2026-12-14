@@ -160,6 +160,24 @@
     return null;
   }
   const ajouterAns = (iso, n) => `${+iso.slice(0, 4) + n}${iso.slice(4)}`;
+  const veille = iso => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
+  /** Durée de validité (5, 10 ou 15 ans) qui relie une délivrance à une expiration (même jour ou veille), ou 0. */
+  const dureeValidite = (deliv, exp) => [5, 10, 15].find(n => { const f = ajouterAns(deliv, n); return f === exp || veille(f) === exp; }) || 0;
+  const LIBELLE_DELIVRANCE = /d[ée]l[il1]vr|date of issue|date de d[ée]l/i;
+  /**
+   * Date de délivrance (passeport, CNI nouveau modèle) : lue après son libellé, et contrôlée par l'expiration de la MRZ
+   * (expiration = délivrance + 5, 10 ou 15 ans, même jour ou veille). Sans libellé lisible, la seule date imprimée
+   * qui tombe juste est proposée.
+   */
+  function delivrancePiece(lignes, toutes, exp, naissance) {
+    const lue = dateApres(lignes, LIBELLE_DELIVRANCE);
+    if (!exp) return lue ? { valeur: lue, etat: 'orange', note: 'Lue sur la pièce, non contrôlable (expiration inconnue) : vérifier' } : null;
+    if (lue && dureeValidite(lue, exp)) return { valeur: lue, etat: 'vert', note: `Cohérente avec l'expiration (${dureeValidite(lue, exp)} ans)` };
+    const candidats = toutes.filter(d => d !== naissance && d < exp && dureeValidite(d, exp));
+    if (candidats.length === 1) return { valeur: candidats[0], etat: lue ? 'orange' : 'vert', note: lue ? `Date lue près du libellé incohérente : retenue celle qui correspond à l'expiration (${dureeValidite(candidats[0], exp)} ans), à vérifier` : `Seule date imprimée cohérente avec l'expiration (${dureeValidite(candidats[0], exp)} ans)` };
+    if (lue) return { valeur: lue, etat: 'orange', note: 'Incohérente avec la date d\'expiration : vérifier sur la pièce' };
+    return null;
+  }
 
   // ---------- rapprochement ----------
   /**
@@ -230,13 +248,13 @@
       const deliv = dateApres(lignes, /d[ée]l[il1]vr[ée]e?\s*le/i);
       let exp = dateApres(lignes, /val[a-z1]{0,3}ble|jusqu/i);
       // Seconde voie (libellé mal lu) : une date imprimée exactement 10 ou 15 ans après la délivrance.
-      if (!exp && deliv) exp = toutes.find(d => d === ajouterAns(deliv, 10) || d === ajouterAns(deliv, 15)) || null;
+      if (!exp && deliv) exp = toutes.find(d => [10, 15].includes(dureeValidite(deliv, d))) || null;
       const notes = [];
       let etat = 'rouge';
       if (exp) {
         etat = 'orange';
         const ans = +exp.slice(0, 4) - (deliv ? +deliv.slice(0, 4) : NaN);
-        const coherentDeliv = deliv && (ajouterAns(deliv, 10) === exp || ajouterAns(deliv, 15) === exp);
+        const coherentDeliv = deliv && [10, 15].includes(dureeValidite(deliv, exp));
         const coherentNumero = deliv && c.delivrance && deliv.slice(0, 7) === c.delivrance;
         if (coherentDeliv && coherentNumero) { etat = 'vert'; notes.push(`Cohérente avec la délivrance (${ans} ans) et avec le numéro de carte`); }
         else if (coherentDeliv) { etat = 'vert'; notes.push(`Cohérente avec la date de délivrance (${ans} ans)`); }
@@ -247,12 +265,19 @@
         stats.expiration = 'non lue';
       }
       champ('expiration', exp, etat, exp ? 'Imprimé (verso)' : '—', notes.join(' ; '));
-      if (deliv) champ('delivrance', deliv, 'vert', 'Imprimé (verso)');
+      if (deliv) {
+        const okNum = c.delivrance && deliv.slice(0, 7) === c.delivrance, okExp = exp && [10, 15].includes(dureeValidite(deliv, exp));
+        champ('delivrance', deliv, okNum || okExp ? 'vert' : 'orange', 'Imprimé (verso)',
+          okNum || okExp ? [okExp ? 'cohérente avec l\'expiration' : '', okNum ? 'avec le numéro de carte' : ''].filter(Boolean).join(', ') : 'Non contrôlable : vérifier sur la pièce');
+      }
     } else if (c.expiration) {
       const vu = toutes.includes(c.expiration);
       champ('expiration', c.expiration, ctl["Date d'expiration"] ? 'vert' : 'rouge', vu ? 'MRZ + imprimé' : 'MRZ',
         ctl["Date d'expiration"] ? '' : 'Chiffre de contrôle faux : à corriger');
       stats.expiration = vu ? 'confirmée' : 'MRZ seule';
+      const d = delivrancePiece(lignes, toutes, c.expiration, c.naissance);
+      if (d) champ('delivrance', d.valeur, d.etat, 'Imprimé', d.note);
+      stats.delivrance = d ? d.etat : 'non lue';
     } else { champ('expiration', null, 'rouge', '—', 'Illisible'); stats.expiration = 'illisible'; }
 
     return { champs: F, stats };

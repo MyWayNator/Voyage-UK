@@ -156,9 +156,17 @@ dl.lexique dt { font-weight: 700; margin-top: 8px; } dl.lexique dd { margin: 2px
 .carte.rubrique ol { margin: 10px 0 4px; padding-left: 22px; } .carte.rubrique li { margin: 4px 0; }
 /* écran de vérification */
 .tableau-large { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
-table.controle { font-size: .82rem; min-width: 1200px; }
-table.controle th { position: sticky; top: 0; background: var(--card); white-space: nowrap; }
-table.controle td { padding: 5px 4px; }
+/* toute la largeur de l'écran sur ordinateur ; nom et prénoms sur deux lignes, rien d'autre ne passe à la ligne */
+main.pleine { max-width: none; }
+table.controle { font-size: .86rem; min-width: 1100px; width: 100%; }
+table.controle th { position: sticky; top: 0; background: var(--card); white-space: nowrap; text-align: left; }
+table.controle td { padding: 5px 6px; white-space: nowrap; vertical-align: top; }
+table.controle td.nom { white-space: normal; min-width: 170px; max-width: 280px; }
+table.controle td .l2 { font-size: .8rem; color: var(--muted); }
+table.controle td.nom .l2 { color: var(--ink); font-size: .84rem; }
+table.controle td.muted { color: var(--muted); }
+table.controle .alerte { margin-right: 4px; cursor: help; }
+table.controle tbody tr:hover { background: var(--sel); }
 td.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .8rem; }
 td.verif.ok { color: var(--ok); font-weight: 600; } td.verif.a_revoir { color: var(--warn); font-weight: 600; } td.verif.jamais { color: var(--muted); }
 
@@ -214,6 +222,15 @@ a.bouton.secondaire { background: transparent; color: var(--accent); }
 .grille-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
 .grille-photos figure { margin: 0; text-align: center; font-size: .8rem; }
 .grille-photos img { width: 100%; height: auto; border-radius: 6px; display: block; }
+.orange-texte { color: var(--warn); font-size: .88rem; }
+.rattacher { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin: 10px 0; }
+.rattacher h4 { margin: 0 0 6px; }
+.ligne-rattacher { display: grid; grid-template-columns: 1fr minmax(180px, 40%); gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.ligne-rattacher select { width: 100%; margin: 0; }
+.rattacher-photos { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.rattacher-photos img { max-width: 110px; margin: 0 auto; }
+.rattacher-photos select { width: 100%; font-size: .8rem; margin-top: 4px; }
+@media (max-width: 600px) { .ligne-rattacher { grid-template-columns: 1fr; } }
 #sousTitre { font-weight: 400; font-size: .8em; opacity: .85; }
 .pastilles-sante { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 10px; }
 .pastilles-sante .ps { font-size: .78rem; font-weight: 700; padding: 2px 9px; border-radius: 99px; }
@@ -222,3 +239,6 @@ a.bouton.secondaire { background: transparent; color: var(--accent); }
 /* AST avec extraits de la photo : une case par ligne, l'extrait sur toute la largeur pour lire l'écriture */
 .ast-extraits > div { margin-bottom: 14px; }
 .ast-extraits .extrait, .ast-extraits + .case + .extrait { max-height: none; width: 100%; max-width: 760px; }
+.choix-fusion { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.choix-fusion b { min-width: 9em; }
+.vignette-fusion { width: 56px; height: auto; border-radius: 4px; vertical-align: middle; }

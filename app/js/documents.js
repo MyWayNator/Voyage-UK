@@ -12,8 +12,10 @@ const pad = n => String(n).padStart(2, '0');
 /** Date jj/mm/aaaa lue (tolère espaces, points, tirets, soulignés) → ISO, ou '' si invalide. */
 export function dateLue(t) {
   const m = String(t || '').replace(/[_|]/g, '/').match(/(\d{1,2})\s*[/.\- ]\s*(\d{1,2})\s*[/.\- ]\s*(\d{4})/);
-  if (!m) return '';
-  const [j, mo, a] = [+m[1], +m[2], +m[3]];
+  // date écrite dans des cases (« 1|6|0|9|2|0|2|2 », « 16092022 ») : huit chiffres jjmmaaaa
+  const huit = !m && String(t || '').replace(/\D/g, '').match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (!m && !huit) return '';
+  const [j, mo, a] = m ? [+m[1], +m[2], +m[3]] : [+huit[1], +huit[2], +huit[3]];
   if (mo < 1 || mo > 12 || j < 1 || j > 31 || a < 1900 || a > 2100) return '';
   const d = new Date(Date.UTC(a, mo - 1, j));
   return d.getUTCDate() === j ? `${a}-${pad(mo)}-${pad(j)}` : '';
@@ -41,6 +43,16 @@ function apres(ls, i, re) {
   return v;
 }
 
+/** Date après un libellé : sur la même ligne lue, sinon sur la ligne voisine à droite (date écrite dans des cases, à part). */
+function dateApres(ls, i, re) {
+  const d = dateLue(apres(ls, i, re));
+  if (d) return d;
+  const L = ls[i];
+  const voisines = ls.filter(o => o !== L && Math.abs(o.y - L.y) < 0.6 * Math.max(L.h, 12) && o.x > L.x).sort((a, b) => a.x - b.x);
+  for (const o of voisines) { const v = dateLue(o.t); if (v) return v; }
+  return '';
+}
+
 // ---------------------------------------------------------------- AST
 export const estAst = lignes => lignes.some(l => /15646|autorisation de sortie du territoire/i.test(sansAccent(l.texte)));
 
@@ -51,8 +63,14 @@ export const estAst = lignes => lignes.some(l => /15646|autorisation de sortie d
  */
 export function lireAst(lignes) {
   const ls = lignesAvecSuite(lignes);
-  const sect = n => { const l = ls.find(o => new RegExp('^\\s*' + n + '\\s*[.)]?\\s*[A-Z]').test(sansAccent(o.t).toUpperCase())); return l ? l.y : null; };
-  const y1 = sect(1) ?? -1e9, y2 = sect(2) ?? 1e9, y3 = sect(3) ?? 1e9, y4 = sect(4) ?? 1e9;
+  // titre de chaque partie : « 1. PERSONNE MINEURE… » ; le numéro est parfois perdu à la lecture, le titre suffit alors
+  const TITRES = { 1: /PERSONNE MINEURE/, 2: /TITULAIRE DE L.AUTORITE PARENTALE,? SIGNATAIRE/, 3: /DUREE DE L.AUTORISATION/, 4: /SIGNATURE DU TITULAIRE/, 5: /COPIE DU DOCUMENT/ };
+  const sect = n => {
+    const l = ls.find(o => new RegExp('^\\s*' + n + '\\s*[.)]?\\s*[A-Z]').test(sansAccent(o.t).toUpperCase()))
+      || ls.find(o => TITRES[n].test(sansAccent(o.t).toUpperCase()) && !/certifie/i.test(o.t));
+    return l ? l.y : null;
+  };
+  const y1 = sect(1) ?? -1e9, y2 = sect(2) ?? 1e9, y3 = sect(3) ?? 1e9, y4 = sect(4) ?? 1e9, y5 = sect(5) ?? 1e9;
   const dans = (o, a, b) => o.y > a && o.y < b;
   const c = {};
   // première valeur trouvée seulement (« Nom de la voie », etc. ne doivent pas l'écraser)
@@ -61,7 +79,7 @@ export function lireAst(lignes) {
   const zones = {}, marquer = (k, o) => { if (!zones[k]) zones[k] = o.l; };
   ls.forEach((o, i) => {
     const t = sansAccent(o.t);
-    const zone = dans(o, y1, y2) ? 'enfant' : dans(o, y2, y3) ? 'parent' : dans(o, y3, y4) ? 'duree' : o.y >= y4 ? 'signature' : '';
+    const zone = dans(o, y1, y2) ? 'enfant' : dans(o, y2, y3) ? 'parent' : dans(o, y3, y4) ? 'duree' : dans(o, y4, y5) ? 'signature' : o.y >= y5 ? 'document' : '';
     let v;
     if (zone === 'enfant' || zone === 'parent') {
       if (/^nom\s*d.?usage/i.test(t)) { v = apres(ls, i, /usage[^:]*:\s*(.*)$/i); if (zone === 'parent') { marquer('signataireNomUsage', o); poser('signataireNomUsage', nettoyer(v)); } }
@@ -73,6 +91,9 @@ export function lireAst(lignes) {
       else if (/courriel/i.test(t)) { v = apres(ls, i, /courriel[^:]*:\s*(.*)$/i); marquer('courriel', o); const m = String(v || '').replace(/\s/g, '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (m) poser('courriel', m[0].replace(/\.$/, '')); }
     } else if (zone === 'duree' && /jusqu/i.test(t)) { v = apres(ls, i, /jusqu.?au\s*:?\s*(.*)$/i); marquer('finValidite', o); poser('finValidite', dateLue(v)); }
     else if (zone === 'signature' && /signature du titulaire/i.test(t) && !/^date/i.test(t)) marquer('signee', o);
+    // partie 5 : pièce jointe par le signataire (type coché, date de délivrance)
+    else if (zone === 'document' && /type de document/i.test(t)) marquer('pieceType', o);
+    else if (zone === 'document' && /^d.l.vr/i.test(t)) { marquer('pieceDelivrance', o); poser('pieceDelivrance', dateApres(ls, i, /le\s*:?\s*(.*)$/i)); }
     else if (zone === 'signature' && /^date\s*:/i.test(t)) { v = apres(ls, i, /^date\s*:\s*(.*)$/i); marquer('dateSignature', o); poser('dateSignature', dateLue(v)); }
   });
   // plausibilité des champs clés : décide « imprimée » ou « manuscrite »

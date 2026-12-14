@@ -144,6 +144,15 @@ export function bilan(p, v) {
       const etats = [val.etat], notes = [`${pp.nom} ${premierPrenom(pp.prenoms)} (${LIBELLE_PARENT[sg.type]}) — ${val.texte}`];
       if (!a) notes.push('signataire à confirmer par l\'AST');
       if (etatChamps(pp) === 'rouge') { etats.push('rouge'); notes.push('champs à corriger'); }
+      // partie 5 de l'AST : type et date de délivrance de la pièce jointe par le signataire
+      if (a) {
+        const typeAst = { cni: 'I', passeport: 'P' }[a.pieceType];
+        if (typeAst && pp.piece && typeAst !== pp.piece) { etats.push('orange'); notes.push(`l'AST indique ${a.pieceType === 'cni' ? 'une carte d\'identité' : 'un passeport'}, la pièce reçue est ${pp.piece === 'P' ? 'un passeport' : 'une carte d\'identité'}`); }
+        if (!a.pieceDelivrance) { etats.push('orange'); notes.push('date de délivrance de l\'AST (partie 5) à saisir'); }
+        else if (!pp.delivrance) { etats.push('orange'); notes.push(`l'AST indique une pièce délivrée le ${fr(a.pieceDelivrance)} : saisir la date de délivrance de la pièce reçue pour comparer`); }
+        else if (pp.delivrance !== a.pieceDelivrance) { etats.push('orange'); notes.push(`l'AST indique une pièce délivrée le ${fr(a.pieceDelivrance)}, la pièce reçue l'a été le ${fr(pp.delivrance)} : ce n'est peut-être pas la même pièce`); }
+        else notes.push(`délivrée le ${fr(pp.delivrance)}, comme sur l'AST`);
+      }
       add('parent', 'Pièce du parent signataire', pire(etats), notes.join(' ; '));
     }
     // livret de famille : exigé dès que le nom du parent signataire diffère de celui de l'enfant
@@ -188,7 +197,7 @@ export function bilan(p, v) {
 /** Empreinte de ce qui compte dans un dossier : si elle change après une vérification, le dossier est à revérifier. */
 export function empreinteDossier(p) {
   const pc = x => x ? [x.uid, x.nom, x.prenoms, x.naissance, x.numero, x.expiration, x.nationalite, x.piece] : null;
-  const t = JSON.stringify([p.statut, p.classe, pc(p.identite), p.ast ? [p.ast.uid, p.ast.signataireNom, p.ast.signatairePrenoms, p.ast.finValidite, p.ast.signee, p.ast.enfantNom] : null,
+  const t = JSON.stringify([p.statut, p.classe, pc(p.identite), p.ast ? [p.ast.uid, p.ast.signataireNom, p.ast.signatairePrenoms, p.ast.finValidite, p.ast.signee, p.ast.enfantNom, p.ast.pieceType, p.ast.pieceDelivrance] : null,
     ...PARENTS.map(k => pc(p[k])), p.livret ? !!p.livret.deuxNoms : null, p.ceam ? [p.ceam.uid, p.ceam.expiration, p.ceam.nom] : null, Object.keys(p.docs || {}).sort(), p.eta ? [p.eta.obtenue, p.eta.numeroPiece] : null]);
   let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
   return h.toString(36);

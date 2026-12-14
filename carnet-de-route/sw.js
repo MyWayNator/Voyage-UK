@@ -1,6 +1,6 @@
 // Service worker du Carnet de route : garde l'appli sur le téléphone pour l'ouvrir sans réseau.
 // Les données (chiffrées) sont gardées à part, par l'appli elle-même. Les appels au relais ne passent jamais par ce cache.
-const VERSION = 'carnet-de-route-2026-12-14b';
+const VERSION = 'carnet-de-route-2026-12-14f';
 const CHARTES = ['bletchley', 'camden', 'ivoire-rouge', 'neutre', 'normandy', 'nuit-enchantee', 'sceau-royal', 'trip-london', 'vert-anglais', 'windsor'];
 const FICHIERS = ['./', 'index.html', 'carnet.css', 'manifest.webmanifest', 'icones/icone-192.png', 'icones/icone-512.png',
   'js/carnet.js', 'js/donnees.js', 'js/repartition.js', 'js/demo.js',

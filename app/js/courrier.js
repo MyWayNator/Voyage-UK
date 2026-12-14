@@ -207,52 +207,74 @@ async function outilsPdf() {
 const PIED_CONTROLE = 'Document de contrôle interne — données personnelles — à détruire après le voyage';
 const edition = () => { const d = new Date(); return `Édité le ${fr(d.toISOString().slice(0, 10))} à ${d.toTimeString().slice(0, 5)}`; };
 
-/** Tableau récapitulatif, A4 paysage : une ligne par voyageur, regroupés par classe (ou alphabétique), case à cocher en bout de ligne. */
+/**
+ * Tableau récapitulatif, A4 paysage (obligatoire) : une ligne par voyageur, regroupés par classe (ou alphabétique),
+ * case à cocher en bout de ligne. Chaque case du tableau sur deux lignes au plus (nom, puis prénoms dessous…) ;
+ * un manque ou un point à surveiller est un triangle « ! » dessiné (la police des PDF n'a pas d'emoji), sans texte.
+ * lignes : sortie de ligneControle (app.js), avec `cases` dans l'ordre de `colonnes` ([clé, intitulé]).
+ */
 export async function tableauControle(lignes, voyage, options = {}) {
   const { pdf, R, B, rgb, sur, couper, filigrane } = await outilsPdf();
   pdf.setTitle('Tableau de contrôle des dossiers');
-  const W = 841.89, H = 595.28, M = 26, T = 7.4, LH = 11.2;
-  const COLS = [['N°', 20], ['Nom et prénoms (tels qu\'écrits sur la pièce)', 148], ['Classe', 32], ['Né(e) le', 46], ['Pièce', 44], ['N° de la pièce', 66], ['Expire', 46],
-    ['AST : signataire, fin', 112], ['Parent signataire, expire', 112], ['Livret', 42], ['CEAM', 46], ['Autres', 30], ['État', 48], ['Vu', 16]];
+  const W = 841.89, H = 595.28, M = 22, T = 8.2, T2 = 7.4, LH = 20;
+  // largeurs relatives : la place va aux données à comparer au dossier papier
+  const LARG = { nom: 134, classe: 34, naissance: 55, piece: 46, numero: 66, expire: 62, ast: 128, parent: 130, livret: 30, ceam: 56, docs: 36 };
+  const colonnes = options.colonnes || Object.keys(LARG).map(k => [k, k]);
+  const COLS = [['N°', 18, null], ...colonnes.map(([k, t]) => [t, LARG[k] || 40, k]), ['État', 42, null], ['Vu', 14, null]];
   const larg = COLS.reduce((s, c) => s + c[1], 0), k = (W - 2 * M) / larg;
-  const gris = rgb(0.4, 0.4, 0.4);
-  let page, y, n = 0, pageNo = 0;
+  const gris = rgb(0.4, 0.4, 0.4), COUL = { rouge: rgb(0.75, 0.15, 0.12), orange: rgb(0.85, 0.5, 0) };
+  const attention = (pg, x, y, alerte) => {
+    pg.drawSvgPath('M 0 7.4 L 8.4 7.4 L 4.2 0 Z', { x, y: y + 7.2, color: COUL[alerte] || COUL.orange });
+    pg.drawText('!', { x: x + 3.15, y: y + 0.5, size: 6.2, font: B, color: rgb(1, 1, 1) });
+    return 10.5;
+  };
+  let page, y, n = 0;
   const pages = [];
   const nouvellePage = () => {
-    page = pdf.addPage([W, H]); pages.push(page); pageNo++;
+    page = pdf.addPage([W, H]); pages.push(page);
     y = H - M;
     page.drawText(sur(B, `${voyage.titre || 'Voyage scolaire'} — contrôle des dossiers`), { x: M, y: y - 12, size: 12, font: B });
     const t = `du ${fr(voyage.depart)} au ${fr(voyage.retour)} · ${lignes.filter(l => l.statut === 'eleve').length} élèves, ${lignes.filter(l => l.statut !== 'eleve').length} adultes · ${edition()}`;
     page.drawText(sur(R, t), { x: W - M - R.widthOfTextAtSize(sur(R, t), 8), y: y - 11, size: 8, font: R, color: gris });
-    y -= 26;
+    y -= 28;
     let x = M;
-    page.drawRectangle({ x: M, y: y - 3, width: W - 2 * M, height: LH + 1, color: rgb(0.9, 0.92, 0.96) });
-    for (const [lib, l] of COLS) { page.drawText(couper(B, lib, T, l * k - 3), { x: x + 2, y: y, size: T, font: B }); x += l * k; }
-    y -= LH + 2;
+    page.drawRectangle({ x: M, y: y - 4, width: W - 2 * M, height: 13, color: rgb(0.9, 0.92, 0.96) });
+    for (const [lib, l] of COLS) { page.drawText(couper(B, lib, T, l * k - 3), { x: x + 2, y, size: T, font: B }); x += l * k; }
+    page.drawText(sur(R, 'Triangle « ! » : manquant ou à surveiller (détail dans le dossier ou sur la fiche de contrôle).'), { x: M, y: 24, size: 7, font: R, color: gris });
+    y -= 16;
   };
   nouvellePage();
   let classe = null;
   for (const l of lignes) {
-    if (y < M + 26) nouvellePage();
+    if (y < M + 30 + LH) nouvellePage();
     if (options.parClasse && l.classeTitre !== classe) {
       classe = l.classeTitre;
-      if (y < M + 40) nouvellePage();
-      page.drawText(sur(B, classe), { x: M + 2, y: y, size: 8.5, font: B, color: rgb(0.18, 0.3, 0.6) }); y -= LH;
+      if (y < M + 30 + 2 * LH) nouvellePage();
+      page.drawText(sur(B, classe), { x: M + 2, y, size: 9, font: B, color: rgb(0.18, 0.3, 0.6) }); y -= 13;
     }
     n++;
-    const vals = [String(n), l.nomComplet, l.classe, l.naissance, l.piece, l.numero, l.expire, l.ast, l.parent, l.livret, l.ceam, l.docs, l.etatTexte, ''];
+    if (n % 2 === 0) page.drawRectangle({ x: M, y: y - LH + 9.5, width: W - 2 * M, height: LH, color: rgb(0.965, 0.965, 0.975) });
     let x = M;
-    vals.forEach((v, i) => {
-      const w = COLS[i][1] * k;
-      if (i === 13) page.drawRectangle({ x: x + 3, y: y - 1.5, width: 8, height: 8, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.7 });
-      else page.drawText(couper(i === 1 ? B : R, v, T, w - 3), { x: x + 2, y, size: T, font: i === 1 ? B : R, color: i === 12 && l.etat === 'rouge' ? rgb(0.7, 0.15, 0.12) : i === 12 && l.etat === 'orange' ? rgb(0.6, 0.38, 0) : rgb(0, 0, 0) });
+    COLS.forEach(([, lc, cleCase], i) => {
+      const w = lc * k;
+      if (i === 0) page.drawText(String(n), { x: x + 2, y, size: T, font: R, color: gris });
+      else if (i === COLS.length - 1) page.drawRectangle({ x: x + 3, y: y - 1.5, width: 8.5, height: 8.5, borderColor: rgb(0.2, 0.2, 0.2), borderWidth: 0.7 });
+      else if (i === COLS.length - 2) page.drawText(sur(R, l.etatTexte), { x: x + 2, y, size: T2, font: R, color: COUL[l.etat] || rgb(0, 0.45, 0.2) });
+      else {
+        const z = l.cases[cleCase] || {};
+        let dx = 2;
+        if (z.alerte) dx += attention(page, x + 2, y - 1, z.alerte);
+        const gras = cleCase === 'nom';
+        if (z.l1) page.drawText(couper(gras ? B : R, z.l1, T, w - dx - 2), { x: x + dx, y, size: T, font: gras ? B : R, color: z.muet ? gris : rgb(0, 0, 0) });
+        if (z.l2) page.drawText(couper(R, z.l2, cleCase === 'nom' ? T : T2, w - 4), { x: x + 2, y: y - 9, size: cleCase === 'nom' ? T : T2, font: R, color: cleCase === 'nom' ? rgb(0, 0, 0) : gris });
+      }
       x += w;
     });
-    page.drawLine({ start: { x: M, y: y - 3.2 }, end: { x: W - M, y: y - 3.2 }, thickness: 0.3, color: rgb(0.82, 0.82, 0.82) });
+    page.drawLine({ start: { x: M, y: y - LH + 9.5 }, end: { x: W - M, y: y - LH + 9.5 }, thickness: 0.3, color: rgb(0.82, 0.82, 0.82) });
     y -= LH;
   }
   pages.forEach((pg, i) => {
-    pg.drawText(sur(R, `${PIED_CONTROLE} · page ${i + 1}/${pages.length}`), { x: M, y: 14, size: 7, font: R, color: gris });
+    pg.drawText(sur(R, `${PIED_CONTROLE} · page ${i + 1}/${pages.length}`), { x: M, y: 12, size: 7, font: R, color: gris });
     filigrane(pg, options.filigrane, W, H);
   });
   return pdf.save();

@@ -19,12 +19,14 @@ export const ECRANS = {
     'Collez dans la zone la liste copiée dans Pronote, ou choisissez (ou glissez) des fichiers : liste de classe (CSV, texte), trombinoscope (PDF), fiches de l\'ENT (PDF).',
     'L\'appli reconnaît ce qu\'elle reçoit, l\'annonce, puis ouvre la bonne carte avec un aperçu : rien n\'est enregistré avant votre validation.',
     'Ordre conseillé : listes de classe (ou fiches de l\'ENT), puis trombinoscopes, dont les photos sont rattachées aux élèves de l\'annuaire.',
+    'Une fiche ou une photo non retrouvée dans l\'annuaire est listée avec la raison (aucun élève de ce nom, plusieurs élèves du même nom, date de naissance différente) et un menu : choisissez l\'élève, ajoutez-le à l\'annuaire ou ignorez-la.',
     'Chaque carte affiche où vous en êtes (ex. « 52 inscrits sur 58 avec photo »). Les fichiers sont lus sur l\'appareil, ni envoyés ni conservés.'],
     piege: 'Supprimez de l\'ordinateur les fichiers importés (listes, fiches, trombinoscopes) : ils contiennent des données personnelles.' },
   classes: { titre: 'Inscriptions', lignes: [
     'L\'annuaire des classes importées (onglet Imports), avec ☎ quand les responsables sont connus et 📷 quand la photo l\'est.',
     'Cochez « inscrit » pour chaque élève qui part : son dossier est créé avec le nom de Pronote, provisoire.',
     'Décocher un élève qui a déjà des pièces enregistre son désistement ; recocher le réintègre.',
+    'Un élève en double (date de naissance différente entre Pronote et l\'ENT, classe renommée) : « Fusionner deux lignes », gardez la bonne date et la bonne classe ; téléphones, photo, inscription et dossier sont réunis.',
     'Quand la liste des voyageurs est arrêtée : « Retirer les non-inscrits » (administrateur) ; après le voyage : « Effacer l\'annuaire ».'],
     piege: 'Ces listes ne sont pas les voyageurs : seuls les élèves cochés partent.' },
   fiche: { titre: 'Dossier d\'un voyageur', lignes: [
@@ -37,6 +39,7 @@ export const ECRANS = {
     'Une ligne par voyageur, avec tout ce qui a été retenu : comparez-la au dossier papier, puis touchez « Vérifié ».',
     'Tout prof peut vérifier, même un dossier déjà vérifié : la dernière vérification est retenue, leur nombre est affiché.',
     'Un dossier modifié depuis sa dernière vérification repasse « à revérifier ».',
+    '⚠️ signale un manque ou un point à vérifier : survolez-le pour le détail. Sur ordinateur, le tableau prend toute la largeur ; le PDF est en A4 paysage.',
     'Les deux PDF (tableau récapitulatif, fiches de contrôle) suivent la sélection et l\'ordre affichés.'],
     piege: 'Écran pensé pour un ordinateur : sur téléphone, le tableau défile de côté.' },
   lot: { titre: 'Déposer des documents', lignes: [
@@ -46,10 +49,12 @@ export const ECRANS = {
     piege: 'Les AST se saisissent depuis le dossier de l\'élève, pas ici.' },
   saisie: { titre: 'Pièce d\'identité', lignes: [
     'Recopiez exactement ce qui est écrit sur la pièce : majuscules, accents, tirets, virgules entre les prénoms.',
-    'Dates en chiffres : jj/mm/aaaa (les barres se placent toutes seules).'],
+    'Dates en chiffres : jj/mm/aaaa (les barres se placent toutes seules).',
+    'Date de délivrance : lue quand la pièce l\'imprime (passeport, carte), sinon à saisir ; pour la pièce d\'un parent, elle est comparée à la partie 5 de l\'AST.'],
     piege: 'Si une autre pièce est déjà retenue, l\'appli vous demandera laquelle garder.' },
   ast: { titre: 'Autorisation de sortie (AST)', lignes: [
     'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies. Dans les deux cas, sous chaque case à remplir, l\'extrait de la photo correspondant (nom, prénoms, nom d\'usage, case Père/Mère, téléphone, courriel, dates, signature) permet de comparer d\'un coup d\'œil.',
+    'Partie 5 de l\'AST (pièce du parent jointe) : cochez le type de pièce et saisissez la date de délivrance ; elle est comparée à la date de délivrance de la pièce du parent reçue, pour vérifier que c\'est la même.',
     'Vérifiez sur l\'image la date « valable jusqu\'au », la case cochée (père, mère…) et la signature, puis cochez « signée ».'],
     piege: 'Le signataire doit être le parent dont la pièce est jointe ; si son nom diffère de celui de l\'enfant, le livret de famille sera demandé.' },
   ceam: { titre: 'Carte européenne d\'assurance maladie', lignes: [
@@ -103,6 +108,8 @@ export function queFaire(item, p) {
       if (/signataire de l'AST est/.test(t)) return 'Les pièces reçues ne sont pas celles du parent qui a signé l\'AST : demandez la pièce du signataire, ou vérifiez le nom du signataire saisi sur l\'AST.';
       if (/fournir/.test(t)) return 'Il faut la copie de la pièce d\'identité du parent qui a signé l\'AST. Photographiez-la depuis ce dossier : l\'appli la range dans « père » ou « mère » d\'après la carte.';
       if (/plus de 5 ans|étrangère/.test(t)) return 'Cette pièce n\'est pas acceptée pour l\'AST : il faut une pièce valable (française : périmée depuis moins de 5 ans au plus).';
+      if (/pas la même pièce/.test(t)) return 'La date de délivrance (ou le type de pièce) inscrite par le parent dans la partie 5 de l\'AST ne correspond pas à la pièce reçue : demandez la pièce indiquée sur l\'AST, ou vérifiez la date saisie des deux côtés.';
+      if (/délivrance/.test(t)) return 'Saisissez la date de délivrance : celle de la partie 5 de l\'AST (écran AST) et celle de la pièce reçue (« Corriger » la pièce), pour vérifier qu\'il s\'agit de la même pièce.';
       if (/moins de 5 ans/.test(t)) return 'Accepté par le Cerfa pour une pièce française périmée depuis moins de 5 ans. Rien à faire, mais restez attentif.';
       return 'Vérifiez que la pièce retenue est bien celle du parent qui a signé l\'AST.';
     case 'livret':
