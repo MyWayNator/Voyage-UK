@@ -13,6 +13,7 @@ import * as A from './aide.js';
 import * as Ch from './chartes.js';
 import * as ENT from './fichesent.js';
 import * as Tr from './trombi.js';
+import * as HO from './homeoffice.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -96,7 +97,7 @@ async function agir(texte, f) {
 const VUES = {};
 // écran → onglet du bandeau
 const ONGLET = { tableau: 'tableau', lot: 'tableau', voyageurs: 'voyageurs', classes: 'voyageurs', imports: 'voyageurs', fiche: 'voyageurs', saisie: 'voyageurs', ast: 'voyageurs', ceam: 'voyageurs',
-  envois: 'envois', courrier: 'envois', verification: 'voyageurs', reglages: 'reglages', motDePasse: 'reglages', aide: null };
+  envois: 'envois', courrier: 'envois', homeoffice: 'envois', verification: 'voyageurs', reglages: 'reglages', motDePasse: 'reglages', aide: null };
 const largeEcran = () => window.matchMedia('(min-width: 1100px)').matches;
 
 // ---------- aide : « ? » de chaque écran, page « Je veux… » ----------
@@ -435,15 +436,110 @@ VUES.envois = c => {
       h('div', { class: 'grands-boutons' },
         h('button', { onclick: () => afficher('courrier', { modele: 'piece' }) }, 'Pièce à emporter', h('small', {}, 'Une page par élève : la pièce qu\'il doit présenter à la frontière')),
         h('button', { class: 'secondaire', onclick: () => afficher('courrier', { modele: 'relance' }) }, `Relance des documents manquants (${incomplets})`, h('small', {}, 'Une page par dossier incomplet, avec la liste de ce qui manque')))),
-    h('section', {}, h('h2', {}, 'Documents officiels (Home Office, Irish Ferries)'),
+    h('section', {}, h('h2', {}, 'Documents officiels'),
+      h('div', { class: 'grands-boutons' },
+        h('button', { onclick: () => afficher('homeoffice') }, 'Formulaire Home Office', h('small', {}, 'France-UK School Trip Travel Information Form, rempli avec les pièces retenues, à faire signer puis viser par la préfecture'))),
       v.envoiLe ? h('p', {}, `Dernier envoi noté : le ${fr(v.envoiLe.slice(0, 10))} (${v.envoiPar}).`) : h('p', { class: 'muted' }, 'Aucun envoi noté pour le moment.'),
       modifies.length ? h('div', { class: 'bandeau orange' }, 'Pièce ajoutée ou modifiée depuis cet envoi, mise à jour à envoyer : ', modifies.map((p, k) => [k ? ', ' : '', h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id: p.id }); } }, nomComplet(p))])) : null,
-      h('p', { class: 'hint' }, 'Notez chaque envoi : l\'appli signalera ensuite tout dossier dont la pièce change. La fabrication du formulaire Home Office et de la liste Irish Ferries viendra dans une prochaine mise à jour.'),
+      h('p', { class: 'hint' }, 'Notez chaque envoi (formulaire Home Office, liste du transporteur) : l\'appli signalera ensuite tout dossier dont la pièce change.'),
       h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: async () => {
         if (!confirm('Noter que les documents officiels ont été envoyés aujourd\'hui, avec les pièces actuellement retenues ?')) return;
         v.envoiLe = new Date().toISOString(); v.envoiPar = base.id;
         if (await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; })) { message('Envoi noté.'); afficher('envois'); }
       } }, 'Noter un envoi aujourd\'hui'))));
+};
+
+// ---------- formulaire Home Office ----------
+const HO_DEFAUT = { adresse: '', cp: '', region: '', pays: 'FRANCE', chef: '', arrivee: '', depart: '', destAdresse: '', destVille: '', destCp: '', destRegion: '', destPays: 'UNITED KINGDOM' };
+let modeleHO = null; // { octets, nom } : formulaire officiel choisi (gardé aussi sur l'appareil)
+VUES.homeoffice = c => {
+  const v = base.voyage, r = { ...HO_DEFAUT, ...(v.homeOffice || {}) };
+  const prep = HO.preparer(voyageurs(), v);
+  const { sections: S, problemes, formulaires } = prep;
+  const nbEleves = S.A.length + S.B.length + S.C.length;
+  const lien = p => h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id: p.id }); } }, nomComplet(p));
+  // 1. bilan
+  const exclus = problemes.filter(x => x.exclu), avert = problemes.filter(x => !x.exclu);
+  const bilanHO = h('section', {}, h('h2', {}, 'Qui figure sur le formulaire'),
+    h('ul', { class: 'liste-bilan' }, ['A', 'B', 'C', 'D'].map(k => h('li', {}, pt(S[k].length ? 'vert' : null), h('span', {}, `Section ${HO.SECTIONS[k].titre} : ${S[k].length}`)))),
+    h('p', {}, `${nbEleves} élève(s) et ${S.D.length} adulte(s) · ${formulaires.length} formulaire(s)` + (formulaires.length > 1 ? ' (une section dépasse ses lignes : un formulaire de plus, les adultes figurent sur chacun)' : '')),
+    exclus.length ? h('div', { class: 'bandeau rouge' }, h('b', {}, 'Absents du formulaire : '), exclus.map((x, k) => [k ? ' · ' : '', x.p ? lien(x.p) : null, x.p ? ' : ' : '', x.texte])) : null,
+    avert.length ? h('div', { class: 'bandeau orange' }, h('b', {}, 'À vérifier : '), avert.map((x, k) => [k ? ' · ' : '', lien(x.p), ' : ', x.texte])) : null,
+    h('p', { class: 'hint' }, 'Noms, prénoms, date de naissance, nationalité et numéro sont recopiés de la pièce retenue de chacun, tels qu\'écrits. La nationalité est écrite en français (FRANÇAISE…), celle de la pièce avec laquelle l\'élève voyage. Tri alphabétique dans chaque section.'));
+  // 2. renseignements
+  const t = (libelle, cleR, attrs = {}) => { const x = champTexte(libelle, { value: r[cleR] || '', ...attrs }); x.cle = cleR; return x; };
+  const champs = [
+    t('Adresse de l\'établissement', 'adresse'), t('Code postal', 'cp'), t('Département / région', 'region', { placeholder: 'ex. Calvados, Normandie' }), t('Pays', 'pays'),
+    t('Chef d\'établissement (nom écrit sur le formulaire)', 'chef', { placeholder: 'ex. Mme Prénom NOM' }),
+    t('Adresse de destination au Royaume-Uni', 'destAdresse', { placeholder: 'ex. familles d\'accueil, c/o organisme, adresse' }), t('Ville (destination)', 'destVille'), t('Code postal (destination)', 'destCp'),
+    t('Comté (destination)', 'destRegion', { placeholder: 'ex. Kent' }), t('Pays (destination)', 'destPays')];
+  const arr = champDate(r.arrivee || v.depart), dep = champDate(r.depart || v.retour);
+  const lireR = () => {
+    const o = Object.fromEntries(champs.map(x => [x.cle, x.entree.value.trim()]));
+    if (!arr.value || !dep.value || dep.value < arr.value) throw new Error('Dates d\'arrivée et de départ du Royaume-Uni incorrectes.');
+    return { ...o, arrivee: arr.value, depart: dep.value };
+  };
+  const enregistrerR = async () => {
+    let o; try { o = lireR(); } catch (e) { message(e.message, true); return false; }
+    v.homeOffice = o;
+    return !!(await agir('Enregistrement…', async () => { await base.enregistrerVoyage(); return true; }));
+  };
+  const renseignements = h('section', {}, h('h2', {}, 'Renseignements de l\'en-tête'),
+    h('p', { class: 'hint' }, `Établissement : ${v.etablissement || '(à saisir dans Réglages → Voyage)'}${v.ville ? ', ' + v.ville : ''}. Ces renseignements valent pour tous les profs.`),
+    h('div', { class: 'grille' }, champs.slice(0, 5).map(x => x.bloc)),
+    h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Arrivée au Royaume-Uni'), arr), h('div', {}, h('label', {}, 'Départ du Royaume-Uni'), dep)),
+    h('div', { class: 'grille' }, champs.slice(5).map(x => x.bloc)),
+    h('p', { class: 'hint' }, 'La date et la signature du chef d\'établissement, puis le cachet de la préfecture, se mettent à la main sur le formulaire imprimé.'),
+    h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: async () => { if (await enregistrerR()) message('Renseignements enregistrés.'); } }, 'Enregistrer les renseignements')));
+  // 3. modèle officiel et fabrication
+  const etatModele = h('p', {});
+  const majModele = () => etatModele.replaceChildren(modeleHO
+    ? h('span', {}, pt('vert'), ` Formulaire officiel prêt : ${modeleHO.nom}. `, h('button', { class: 'petit secondaire', onclick: async () => { modeleHO = null; await HO.oublierModele(); majModele(); } }, 'Oublier sur cet appareil'))
+    : h('span', { class: 'muted' }, 'Aucun formulaire officiel choisi sur cet appareil.'));
+  const fichier = h('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'hidden', onchange: async () => {
+    const f = fichier.files[0]; fichier.value = '';
+    if (!f) return;
+    const octets = new Uint8Array(await f.arrayBuffer());
+    const ok = await agir('Vérification du formulaire…', async () => { await HO.verifierModele(octets); return true; });
+    if (!ok) return;
+    modeleHO = { octets, nom: f.name };
+    await HO.garderModele(octets, f.name);
+    majModele(); message('Formulaire officiel reconnu.');
+  } });
+  const sorties = h('div', { class: 'boutons serres' });
+  const fabriquer = async () => {
+    if (!modeleHO) return message('Choisissez d\'abord le formulaire officiel (PDF).', true);
+    if (!formulaires.length) return message('Personne à inscrire sur le formulaire.', true);
+    if (!v.etablissement) return message('Nom de l\'établissement manquant : Réglages → Voyage.', true);
+    if (!(await enregistrerR())) return;
+    const ent = { ...v.homeOffice, ecole: v.etablissement, ville: v.ville || '' };
+    const pdfs = await agir(`Remplissage de ${formulaires.length} formulaire(s)…`, async () => {
+      const out = [];
+      for (const f of formulaires) out.push(await HO.remplir(modeleHO.octets, ent, f, { filigrane: filigrane() }));
+      return out;
+    });
+    if (!pdfs) return;
+    sorties.replaceChildren(...pdfs.map((o, i) => {
+      const nom = `HomeOffice-formulaire-${i + 1}-sur-${pdfs.length}.pdf`, f = formulaires[i];
+      return h('a', { class: 'bouton', href: URL.createObjectURL(new Blob([o], { type: 'application/pdf' })), download: nom },
+        `Formulaire ${i + 1} sur ${pdfs.length} (${f.A.length + f.B.length + f.C.length} élèves, ${f.D.length} adultes)`);
+    }));
+    sorties.querySelector('a').click();
+    message(`${pdfs.length} formulaire(s) prêt(s). Ils contiennent des données personnelles : imprimez-les, puis supprimez les fichiers. Pensez à noter l'envoi.`);
+  };
+  ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('envois'); } }, '← Courriers & docs')),
+    h('h1', {}, 'Formulaire Home Office'),
+    bilanHO, renseignements,
+    h('section', {}, h('h2', {}, 'Fabriquer le formulaire'),
+      h('p', { class: 'hint' }, 'Le formulaire officiel n\'est pas dans l\'appli : téléchargez sur gov.uk le PDF « France-UK School Trip Travel Information Form » (version 12/2023), puis choisissez-le ici. Il est gardé sur cet appareil seulement. Le remplissage se fait sur l\'appareil : rien n\'est envoyé.'),
+      etatModele, fichier,
+      h('div', { class: 'boutons serres' },
+        h('button', { class: 'secondaire', onclick: () => fichier.click() }, modeleHO ? 'Choisir un autre formulaire…' : 'Choisir le formulaire officiel (PDF)…'),
+        h('button', { onclick: fabriquer }, 'Remplir et télécharger')),
+      sorties,
+      h('p', { class: 'hint' }, 'Deux exemplaires (l\'original et une copie) sont présentés à la police aux frontières britannique. Le PDF reste modifiable dans un lecteur de PDF pour une correction de dernière minute.')));
+  majModele();
+  if (!modeleHO) HO.modeleGarde().then(m => { if (m && !modeleHO) { modeleHO = { octets: m.octets, nom: m.nom }; majModele(); } });
 };
 
 // =====================================================================

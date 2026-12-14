@@ -22,6 +22,7 @@ Ce que fait cette version :
 - **plusieurs pièces d'une même sorte** (CNI et passeport, AST refaite, pièces des deux parents) : toutes sont gardées, une seule est « retenue ». À l'arrivée d'une deuxième pièce, l'appli montre les deux côte à côte et propose laquelle retenir : la pièce valable pendant tout le voyage, puis le passeport ; pour l'AST, la plus récente signée et valable ; pour le parent, celle du signataire de l'AST. Le prof décide et peut changer d'avis ensuite. La même pièce photographiée deux fois (même numéro) ne fait que compléter les champs vides ;
 - **pièce invalidée** (perte, vol, erreur) : elle reste visible, mais ne peut plus être retenue ;
 - **alertes** : double nationalité, pièce hors Union européenne, ETA d'un adulte à refaire après un nouveau passeport ;
+- **formulaire Home Office** (Courriers & docs) : rempli avec les pièces retenues (noms tels qu'écrits, nationalités en français, sections A, B, C et D, second formulaire au-delà de 32 élèves par section, adultes répétés) ; le formulaire officiel (PDF de gov.uk, version 12/2023) est choisi par l'utilisateur et gardé sur l'appareil, jamais dans le dépôt ; rien n'est envoyé ; date, signature et cachet à la main ;
 - **documents officiels envoyés** : on note la date de chaque envoi, et l'appli signale tout dossier dont la pièce retenue a changé depuis ;
 - **courrier aux familles (PDF)** : une page par élève avec la pièce à emporter et la liste des autres pièces reçues ; texte modifiable dans l'appli ;
 - **AST lue depuis le dossier de l'élève** : remplie en ligne, elle est lue et comparée aux pièces (enfant, parent signataire) ; manuscrite, elle est reconnue comme telle et le formulaire est prérempli d'après les pièces déjà saisies ;
@@ -122,6 +123,7 @@ Testé avec des données fictives : le vrai `Code.gs` tourne dans un relais simu
 - CNI puis passeport du même élève (passeport proposé), même CNI photographiée deux fois, AST refaite, pièces des deux parents (bascule sur le signataire), pièce volée, envoi noté puis pièce changée, courrier PDF ;
 - AST remplie en ligne lue (6 champs sur 6) et AST manuscrite reconnue ; CEAM lue ; suppression définitive ; pastille ; rester connecté (reprise, mot de passe redemandé, oubli à la déconnexion) ; mode démonstration sans aucune requête hors du site ;
 - import par l'onglet Imports (copier-coller, fiches de l'ENT, trombinoscope, fichier non reconnu), photos enregistrées puis retirées avec les non-inscrits, santé et repas (éléments réglables), responsables saisis à la main, numéros refusés ou convertis ;
+- formulaire Home Office (refus d'un autre PDF, deux formulaires pour 47 élèves, adultes sur chacun, en-tête enregistré, filigrane de démonstration) ;
 - sauvegarde.
 
 Aucun nom ni mot de passe ne se retrouve en clair dans ce que stocke le relais.

@@ -59,8 +59,15 @@ export const ECRANS = {
   envois: { titre: 'Courriers & documents officiels', lignes: [
     '« Pièce à emporter » : une page par élève, avec la pièce qu\'il doit présenter à la frontière.',
     '« Relance » : une page par dossier incomplet, avec ce qui manque, formulé pour les familles.',
+    '« Formulaire Home Office » : le formulaire officiel rempli avec les pièces retenues.',
     'Notez chaque envoi des documents officiels : l\'appli signalera ensuite toute pièce changée.'],
     piege: 'Les PDF contiennent des données personnelles : imprimez-les puis supprimez les fichiers.' },
+  homeoffice: { titre: 'Formulaire Home Office', lignes: [
+    'En haut : qui figure dans chaque section (A passeport UE, B carte d\'identité UE, C passeport hors UE, D adultes), et qui manque.',
+    'Les renseignements de l\'en-tête (adresse, chef d\'établissement, destination) sont enregistrés pour tous les profs.',
+    'Le formulaire officiel (PDF de gov.uk) se choisit une fois par appareil ; l\'appli le remplit sans rien envoyer.',
+    'Au-delà de 32 élèves dans une section, un second formulaire est fabriqué ; les adultes figurent sur chacun.'],
+    piege: 'Un adulte doit voyager avec un passeport, et un élève hors UE aussi : sinon il n\'apparaît pas sur le formulaire.' },
   courrier: { titre: 'Courrier aux familles', lignes: [
     'Choisissez tous les élèves ou une classe, puis « Télécharger le PDF ».',
     'Le texte est modifiable et vaut pour tous les profs ; les champs entre accolades sont remplacés pour chaque élève.'],
@@ -172,7 +179,8 @@ export const TACHES = [
     'Après contrôle, touchez « Vérifié » sur la ligne : un dossier modifié ensuite repassera « à revérifier ».'] },
   { titre: 'Envoyer les documents officiels', aller: ['envois'], etapes: [
     'Vérifiez qu\'aucun dossier n\'est incomplet (Accueil).',
-    'Envoyez le formulaire Home Office et la liste de la compagnie.',
+    'Courriers & docs → « Formulaire Home Office » : choisissez le formulaire officiel (PDF de gov.uk), complétez l\'en-tête, puis « Remplir et télécharger ».',
+    'Imprimez-le, faites-le signer par le chef d\'établissement puis viser par la préfecture ; envoyez la liste de la compagnie.',
     'Courriers & docs → « Noter un envoi aujourd\'hui » : toute pièce changée ensuite sera signalée.'] },
   { titre: 'Ajouter un collègue, ou lui redonner un mot de passe', aller: ['reglages'], etapes: [
     'Réglages → Comptes des profs (administrateurs).',
