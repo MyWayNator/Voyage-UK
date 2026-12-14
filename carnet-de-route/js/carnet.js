@@ -109,7 +109,10 @@ async function actualiser(silencieux = false) {
     const n = await carnet.synchroniser();
     if (!silencieux) message(n ? `${n} fichier(s) mis à jour.` : 'Déjà à jour.');
     if (n || !silencieux) afficher(vue.nom, vue.params, true);
-  } catch (e) { if (!silencieux) message(e.code === 'reseau' ? 'Relais injoignable : la copie du téléphone reste utilisable.' : e.message, true); }
+  } catch (e) {
+    if (e.code === 'refuse') message('Mise à jour refusée : votre mot de passe a changé. Mon compte → Se déconnecter, puis reconnectez-vous.', true);
+    else if (!silencieux) message(e.code === 'reseau' ? 'Relais injoignable : la copie du téléphone reste utilisable.' : e.message, true);
+  }
   majBandeau();
 }
 
@@ -143,7 +146,8 @@ VUES.connexion = async c => {
     ecrireLocal(RELAIS_CLE, c2.url || url.value.trim()); ecrireLocal(ID_CLE, c2.id);
     carnet = c2;
     if (rester.checked) await memoriserSession(carnet).catch(() => {});
-    entrer(r === 'hors_ligne' ? 'Ouvert sans réseau, avec la copie du téléphone.' : null);
+    entrer(r === 'hors_ligne' || (r === 'local' && !navigator.onLine) ? 'Ouvert sans réseau, avec la copie du téléphone.' : null);
+    if (r === 'local') actualiser(true);
   };
   ap(c, 
     h('div', { class: 'entete-logo' }, h('img', { class: 'logo-charte', 'data-taille': '256', src: Ch.logo(Ch.actuelle().id, 256), alt: '' }),

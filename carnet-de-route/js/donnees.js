@@ -46,6 +46,15 @@ export class Carnet {
     const local = await Carnet.compteLocal();
     if (local && local.id === this.id) { await this.chargerLocal(); this.url = this.url || local.url; }
     else { this.fichiers = new Map(); if (local && !this.memoire) await op('fichiers', 'readwrite', s => s.clear()); }   // autre compte : la copie précédente est effacée
+    // copie déjà sur le téléphone : le mot de passe l'ouvre tout de suite, la mise à jour se fait ensuite en arrière-plan
+    const ficheLocale = this.fichiers.get('cle-' + this.id);
+    if (ficheLocale && this.fichiers.has('voyage')) {
+      try {
+        this.cle = await this.deballer(JSON.parse(ficheLocale.contenu), mdp);
+        await this.dechiffrerTout();
+        return 'local';
+      } catch (e) { this.cle = null; if (!navigator.onLine) throw e; }   // mot de passe changé depuis : on demande au relais
+    }
     let enLigne = true;
     try { await this.synchroniser(); }
     catch (e) {
@@ -83,8 +92,11 @@ export class Carnet {
   /** Demande les versions au relais, puis télécharge les seuls fichiers changés. Renvoie le nombre de fichiers mis à jour. */
   async synchroniser() {
     let liste, complet = null;
-    try { const r = await this.appel('versions'); liste = r.versions; this.role = r.role; }
-    catch (e) {
+    // première fois (rien sur le téléphone) : tout lire en une seule fois ; ensuite, les versions puis les seuls fichiers changés
+    try {
+      if (!this.fichiers.size) throw Object.assign(new Error(), { code: 'action_inconnue' });
+      const r = await this.appel('versions'); liste = r.versions; this.role = r.role;
+    } catch (e) {
       if (e.code !== 'action_inconnue') throw e;
       const r = await this.appel('lireTout'); complet = r.fichiers; this.role = r.role;   // relais pas encore mis à jour
       liste = complet.map(f => ({ nom: f.nom, version: f.version }));
