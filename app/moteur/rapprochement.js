@@ -86,15 +86,47 @@
       for (let i = 0; i < w.length; i++) {
         for (let j = i; j < w.length; j++) {
           const ex = extrait(l, w[i].debut, w[j].fin), k = cle(ex.texte);
-          const ok = tronques ? (k.startsWith(cible) && (j === w.length - 1)) : k === cible;
+          // la MRZ de l'ancienne CNI ne garde que les prénoms qui tiennent en entier : l'imprimé peut en avoir plus,
+          // même quand la zone n'a pas l'air pleine. Une suite qui commence par les prénoms de la MRZ et va
+          // jusqu'au bout de la ligne est donc acceptée (complétée), après une correspondance exacte.
+          const exact = k === cible && !tronques;
+          const ok = exact || (k.startsWith(cible) && j === w.length - 1 && (tronques || k.length > cible.length));
           if (!ok) continue;
           const doute = lettresDouteuses(ex.caracteres);
-          const cand = Object.assign(ex, { doute, complete: tronques && k.length > cible.length, score: l.score, ligne: l });
-          if (!best || doute.length < best.doute.length || (doute.length === best.doute.length && cand.texte.length > best.texte.length)) best = cand;
+          const cand = Object.assign(ex, { doute, complete: k.length > cible.length, score: l.score, ligne: l });
+          // suite après les prénoms de la MRZ : d'autres prénoms (lettres, virgules, tirets) et pas un intitulé voisin
+          const suite = ex.texte.replace(/^.*?$/s, t => { let n = 0, i = 0; const c = [...t]; while (i < c.length && n < cible.length) { n += cle(c[i]).length; i++; } return c.slice(i).join(''); });
+          const autresPrenoms = /^[\s,]*[\p{L}'’-]+([\s,]+[\p{L}'’-]+)*$/u.test(suite) && !/\b(sexe|sex|n[ée]e?|nationalit\w*|date|lieu|taille|signature)\b/i.test(sansAccent(suite));
+          cand.autresPrenoms = cand.complete && autresPrenoms;
+          const rang = x => (x.complete ? (x.autresPrenoms || tronques ? -1 : 1) : 0);
+          if (!best || rang(cand) < rang(best) || (rang(cand) === rang(best) && (doute.length < best.doute.length || (doute.length === best.doute.length && cand.texte.length > best.texte.length)))) best = cand;
         }
       }
     }
     return best;
+  }
+
+  /**
+   * Prénoms lus collés (« LOUISEMANONELEONORE ») : la lecture a perdu les virgules et les espaces.
+   * La MRZ donne la longueur de chaque prénom : une séparation « , » est remise à chaque frontière où elle manque,
+   * et après le dernier prénom de la MRZ si l'imprimé continue (prénoms coupés dans la MRZ).
+   * Renvoie { texte, rétablie } ; un trait d'union ou une espace déjà lus sont gardés.
+   */
+  function reseparer(texte, prenomsMrz) {
+    const longueurs = String(prenomsMrz || '').split(/\s+/).filter(Boolean).map(w => cle(w).length).filter(Boolean);
+    if (!longueurs.length) return { texte, retablie: false };
+    const bornes = new Set(); let t = 0;
+    for (const l of longueurs) { t += l; bornes.add(t); }
+    let out = '', n = 0, retablie = false;
+    const car = [...texte];
+    car.forEach((ch, i) => {
+      out += ch;
+      n += cle(ch).length;
+      const suivant = car[i + 1];
+      if (bornes.has(n) && suivant && cle(suivant).length && /\p{L}/u.test(ch)) { out += ', '; retablie = true; bornes.delete(n); }
+      else if (bornes.has(n)) bornes.delete(n);
+    });
+    return { texte: out, retablie };
   }
 
   // ---------- dates ----------
@@ -159,7 +191,9 @@
     const p = chercherPrenoms(lignes, c.prenoms, !!c.prenomsTronques);
     if (p) {
       const notes = [];
-      if (p.complete) notes.push('Complétés depuis l\'imprimé (coupés dans la MRZ) : la fin n\'est pas contrôlable par la MRZ');
+      const r = reseparer(p.texte, c.prenoms);
+      if (r.retablie) { p.texte = r.texte; notes.push('Prénoms lus collés : séparation rétablie d\'après la MRZ, à vérifier sur la pièce'); }
+      if (p.complete) notes.push('Prénoms en plus de ceux de la MRZ, complétés depuis l\'imprimé : la fin n\'est pas contrôlable par la MRZ, à vérifier sur la pièce');
       if (p.doute.length) notes.push(`Lettre(s) à vérifier : ${p.doute.map(d => d.autre ? `${d.lettre} ou ${d.autre}` : d.lettre).join(', ')}`);
       champ('prenoms', p.texte, notes.length ? 'orange' : 'vert', 'MRZ + imprimé', notes.join(' ; '));
       stats.prenoms = p.complete ? 'complétés' : (p.doute.length ? 'exacts, accent douteux' : 'exacts');
@@ -230,7 +264,7 @@
     return { etat: 'vert', texte: 'Valable pendant tout le voyage' };
   }
 
-  const api = { rapprocher, validite, datesDe, cle };
+  const api = { rapprocher, validite, datesDe, cle, reseparer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.Rapprochement = api;
 })(typeof window !== 'undefined' ? window : globalThis);
