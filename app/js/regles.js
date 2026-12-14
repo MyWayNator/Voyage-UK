@@ -11,13 +11,14 @@ export const cle = s => sansAccent(s).toUpperCase().replace(/Œ/g, 'OE').replace
  *    sinon il garde son initiale, et une majuscule égarée redevient minuscule (« ZoÉ » → « Zoé ») — sauf une vraie
  *    majuscule intérieure, suivie d'au moins deux minuscules (« McDonald », « LeAnn », « DeShawn » restent tels quels) ;
  *  - un mot écrit tout en majuscules ou tout en minuscules n'est jamais changé (« IBRAHIMA, Moussa », « van der BERG ») ;
- *  - ponctuation à sa place : une espace après chaque virgule et aucune avant (« Zoé,Anaïs » → « Zoé, Anaïs »),
- *    pas d'espace autour d'un tiret, espaces simples.
+ *  - virgules gardées telles qu'imprimées, avec ou sans espace après (« Zoé,Anaïs » reste « Zoé,Anaïs » : certaines
+ *    cartes sont imprimées ainsi) ; seules les fautes de lecture sont retirées : espace avant une virgule, espaces
+ *    autour d'un tiret, espaces doublées.
  * Les lettres, accents, tirets et apostrophes lus ne sont jamais changés.
  */
 export function texteDocument(t) {
   let s = String(t ?? '').replace(/\s+/g, ' ').trim();
-  s = s.replace(/\s*,\s*/g, ', ').replace(/\s*-\s*/g, '-').replace(/^[,\s]+|[,\s]+$/g, '');
+  s = s.replace(/\s+,/g, ',').replace(/\s*-\s*/g, '-').replace(/^[,\s]+|[,\s]+$/g, '');
   const estMaj = c => c !== c.toLowerCase(), estMin = c => c !== c.toUpperCase();
   const lettres = [...s].filter(c => estMaj(c) || estMin(c));
   const champMaj = lettres.length > 0 && lettres.filter(estMaj).length >= 0.75 * lettres.length;

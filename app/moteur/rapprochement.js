@@ -108,11 +108,15 @@
 
   /**
    * Prénoms lus collés (« LOUISEMANONELEONORE ») : la lecture a perdu les virgules et les espaces.
-   * La MRZ donne la longueur de chaque prénom : une séparation « , » est remise à chaque frontière où elle manque,
+   * La MRZ donne la longueur de chaque prénom : une virgule est remise à chaque frontière où elle manque,
    * et après le dernier prénom de la MRZ si l'imprimé continue (prénoms coupés dans la MRZ).
+   * Virgule suivie d'une espace ou non : comme les autres virgules lues dans le même texte ; sans autre virgule
+   * pour le dire, virgule seule (cas des anciennes CNI imprimées « LOUISE,MANON »), à vérifier sur la pièce.
    * Renvoie { texte, rétablie } ; un trait d'union ou une espace déjà lus sont gardés.
    */
   function reseparer(texte, prenomsMrz) {
+    const virgules = String(texte).match(/,\s?/g) || [];
+    const sep = virgules.length && virgules.filter(v => v === ', ').length > virgules.length / 2 ? ', ' : ',';
     const longueurs = String(prenomsMrz || '').split(/\s+/).filter(Boolean).map(w => cle(w).length).filter(Boolean);
     if (!longueurs.length) return { texte, retablie: false };
     const bornes = new Set(); let t = 0;
@@ -123,7 +127,7 @@
       out += ch;
       n += cle(ch).length;
       const suivant = car[i + 1];
-      if (bornes.has(n) && suivant && cle(suivant).length && /\p{L}/u.test(ch)) { out += ', '; retablie = true; bornes.delete(n); }
+      if (bornes.has(n) && suivant && cle(suivant).length && /\p{L}/u.test(ch)) { out += sep; retablie = true; bornes.delete(n); }
       else if (bornes.has(n)) bornes.delete(n);
     });
     return { texte: out, retablie };
@@ -192,7 +196,7 @@
     if (p) {
       const notes = [];
       const r = reseparer(p.texte, c.prenoms);
-      if (r.retablie) { p.texte = r.texte; notes.push('Prénoms lus collés : séparation rétablie d\'après la MRZ, à vérifier sur la pièce'); }
+      if (r.retablie) { p.texte = r.texte; notes.push('Prénoms lus collés : virgules rétablies d\'après la MRZ, à vérifier sur la pièce (virgule suivie d\'une espace ou non)'); }
       if (p.complete) notes.push('Prénoms en plus de ceux de la MRZ, complétés depuis l\'imprimé : la fin n\'est pas contrôlable par la MRZ, à vérifier sur la pièce');
       if (p.doute.length) notes.push(`Lettre(s) à vérifier : ${p.doute.map(d => d.autre ? `${d.lettre} ou ${d.autre}` : d.lettre).join(', ')}`);
       champ('prenoms', p.texte, notes.length ? 'orange' : 'vert', 'MRZ + imprimé', notes.join(' ; '));
