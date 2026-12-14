@@ -2,7 +2,7 @@
 // Le modèle officiel n'est jamais dans le dépôt : l'utilisateur le choisit (PDF téléchargé sur gov.uk),
 // l'appli le remplit sur l'appareil avec les pièces retenues. Rien n'est envoyé.
 // Les cases sont repérées par leur POSITION sur la page (les noms internes du PDF sont trompeurs).
-import { UE, fr } from './regles.js';
+import { UE, fr, versPolice, horsPolice } from './regles.js';
 
 /** Espace économique européen et Suisse : sections A (passeport) et B (carte d'identité). */
 export const EEE = new Set([...UE, 'ISL', 'LIE', 'NOR', 'CHE']);
@@ -56,6 +56,8 @@ export function preparer(voyageurs, v) {
     if (!id) { pb(p, 'aucune pièce retenue : absent du formulaire', true); continue; }
     const manque = [['nom', 'nom'], ['prenoms', 'prénoms'], ['naissance', 'date de naissance'], ['nationalite', 'nationalité'], ['numero', 'numéro']].filter(([k]) => !String(id[k] || '').trim()).map(([, l]) => l);
     if (manque.length) pb(p, `pièce retenue incomplète (${manque.join(', ')}) : case vide sur le formulaire`);
+    const hors = horsPolice(`${id.nom || ''}${id.prenoms || ''}`);
+    if (hors.length) pb(p, `${hors.map(c => `« ${c} »`).join(', ')} : lettre${hors.length > 1 ? 's' : ''} absente${hors.length > 1 ? 's' : ''} de la police du formulaire, écrit « ${versPolice(id.nom)} ${versPolice(id.prenoms)} » (accent ôté, comme dans la bande MRZ de la pièce)`);
     if (id.expiration && v.retour && id.expiration < v.retour) pb(p, `pièce retenue périmée avant le retour (${fr(id.expiration)})`);
     const nat = String(id.nationalite || '').toUpperCase();
     const nationalite = NATIONALITE_FR[nat] || nat;
@@ -96,7 +98,7 @@ function cases(pdf) {
     if (!f.setText) continue;
     for (const w of f.acroField.getWidgets()) {
       const ref = pdf.context.getObjectRef(w.dict), r = w.getRectangle();
-      out.push({ champ: f, page: pageDe.get(ref && ref.toString()), x: r.x, y: r.y });
+      out.push({ champ: f, page: pageDe.get(ref && ref.toString()), x: r.x, y: r.y, l: r.width, h: r.height });
     }
   }
   return out;
@@ -131,15 +133,30 @@ export async function remplir(modele, entete, f, options = {}) {
   const { PDFDocument, PDFName, StandardFonts, rgb, degrees } = await pdfLib();
   const pdf = await PDFDocument.load(modele, { ignoreEncryption: true });
   const police = await pdf.embedFont(StandardFonts.Helvetica);
-  // caractères hors de la police : remplacés par leur lettre de base
-  const sur = t => [...String(t ?? '')].map(ch => { try { police.encodeText(ch); return ch; } catch { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); try { police.encodeText(b); return b; } catch { return '?'; } } }).join('');
+  // caractères hors de la police (WinAnsi) : lettre sans accent, comme dans la MRZ
+  const sur = versPolice;
   const form = pdf.getForm();
   // formulaire « hybride » : la partie XFA est retirée, sinon Adobe afficherait le formulaire vide
   form.deleteXFA();
   // signature de droits étendus d'Adobe, que toute modification invalide
   pdf.catalog.delete(PDFName.of('Perms'));
   const C = cases(pdf);
-  const ecrire = (c, v, t = 9, multi = false) => { const tf = c.champ; if (!multi) tf.disableMultiline(); tf.setText(sur(v)); tf.setFontSize(t); };
+  // un texte trop long pour sa case est écrit plus petit, puis sur deux lignes (coupé à une espace ou après un tiret) : jamais tronqué
+  const ecrire = (c, v, t = 9, multi = false) => {
+    const tf = c.champ, larg = Math.max(10, c.l - 6), lg = x => police.widthOfTextAtSize(x, 1) || 1;
+    let texte = sur(v), taille = Math.min(t, larg / lg(texte));
+    if (!multi && taille < 6 && c.h >= 18) {
+      let meilleur = null;
+      for (let i = 1; i < texte.length; i++) {
+        if (texte[i] !== ' ' && texte[i - 1] !== '-') continue;
+        const a = texte.slice(0, i).trimEnd(), b = texte.slice(i).trimStart(), m = Math.max(lg(a), lg(b));
+        if (!meilleur || m < meilleur.m) meilleur = { a, b, m };
+      }
+      if (meilleur) { texte = meilleur.a + '\n' + meilleur.b; multi = true; taille = Math.min(t, (c.h - 4) / 2.3, larg / meilleur.m); }
+    }
+    if (multi) tf.enableMultiline(); else tf.disableMultiline();
+    tf.setText(texte); tf.setFontSize(Math.max(4, Math.floor(taille * 10) / 10));
+  };
   const valeurs = { ...entete, arrivee: dateForm(entete.arrivee), depart: dateForm(entete.depart), date: dateForm(entete.date, ' '), totalEleves: String(f.A.length + f.B.length + f.C.length) };
   for (const [cle, [x, y]] of Object.entries(ENTETE)) {
     if (!valeurs[cle]) continue;

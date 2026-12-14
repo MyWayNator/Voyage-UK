@@ -1,6 +1,6 @@
 // Courrier aux familles (publipostage PDF) : la pièce que l'élève doit emporter, une page par élève.
 // PDF fabriqué sur l'appareil (pdf-lib) ; le texte est modifiable dans l'appli.
-import { fr, premierPrenom } from './regles.js';
+import { fr, premierPrenom, versPolice } from './regles.js';
 
 export const MODELE_DEFAUT = {
   titre: 'Voyage scolaire au Royaume-Uni : pièce d\'identité à emporter',
@@ -50,7 +50,7 @@ export async function fabriquer(eleves, voyage, modele, options = {}) {
   pdf.setTitle('Courrier aux familles — pièce à emporter');
   const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
   // caractères hors de l'alphabet de la police : remplacés par leur lettre de base
-  const sur = (police, t) => [...String(t ?? '')].map(ch => { try { police.encodeText(ch); return ch; } catch { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); try { police.encodeText(b); return b; } catch { return '?'; } } }).join('');
+  const sur = (police, t) => versPolice(t);
   const W = 595.28, H = 841.89, M = 62, L = W - 2 * M;
   const couper = (t, police, taille, largeur) => {
     const out = [];
@@ -134,7 +134,7 @@ export async function listeEleves(lignes, voyage, options = {}) {
   const pdf = await PDFDocument.create();
   pdf.setTitle('Liste des élèves du voyage');
   const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const sur = (police, t) => [...String(t ?? '')].map(ch => { try { police.encodeText(ch); return ch; } catch { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); try { police.encodeText(b); return b; } catch { return '?'; } } }).join('');
+  const sur = (police, t) => versPolice(t);
   const W = 595.28, H = 841.89, M = 42;
   const page = pdf.addPage([W, H]);
   const gris = rgb(0.38, 0.38, 0.38);
@@ -198,7 +198,7 @@ async function outilsPdf() {
   const { PDFDocument, StandardFonts, rgb, degrees } = lib;
   const pdf = await PDFDocument.create();
   const R = await pdf.embedFont(StandardFonts.Helvetica), B = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const sur = (police, t) => [...String(t ?? '')].map(ch => { try { police.encodeText(ch); return ch; } catch { const b = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); try { police.encodeText(b); return b; } catch { return '?'; } } }).join('');
+  const sur = (police, t) => versPolice(t);
   const couper = (police, t, taille, largeur) => { let s = sur(police, t); while (s.length > 1 && police.widthOfTextAtSize(s, taille) > largeur) s = s.slice(0, -2) + '…'; return s; };
   const filigrane = (page, texte, W, H) => { if (!texte) return; const t = sur(B, texte), tt = 64, l = B.widthOfTextAtSize(t, tt);
     page.drawText(t, { x: W / 2 - (l / 2) * Math.cos(Math.PI / 5), y: H / 2 - (l / 2) * Math.sin(Math.PI / 5), size: tt, font: B, color: rgb(0.85, 0.1, 0.1), opacity: 0.2, rotate: degrees(36) }); };

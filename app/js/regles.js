@@ -6,8 +6,11 @@ export const sansAccent = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]
 export const cle = s => sansAccent(s).toUpperCase().replace(/Œ/g, 'OE').replace(/Æ/g, 'AE').replace(/[^A-Z]/g, '');
 /**
  * Texte d'un nom ou de prénoms tel qu'il est écrit sur la pièce, sans les défauts de lecture :
- *  - casse corrigée mot par mot : un mot surtout en majuscules passe entièrement en majuscules (« PÉRÈs » → « PÉRÈS »,
- *    « ANAïS » → « ANAÏS ») ; un mot en minuscules avec une majuscule égarée reprend son initiale seule (« ZoÉ » → « Zoé ») ;
+ *  - casse corrigée mot par mot, seulement quand un mot mélange majuscules et minuscules : un mot surtout en majuscules
+ *    (ou dans un champ écrit en majuscules) passe entièrement en majuscules (« PÉRÈs » → « PÉRÈS », « ANAïS » → « ANAÏS ») ;
+ *    sinon il garde son initiale, et une majuscule égarée redevient minuscule (« ZoÉ » → « Zoé ») — sauf une vraie
+ *    majuscule intérieure, suivie d'au moins deux minuscules (« McDonald », « LeAnn », « DeShawn » restent tels quels) ;
+ *  - un mot écrit tout en majuscules ou tout en minuscules n'est jamais changé (« IBRAHIMA, Moussa », « van der BERG ») ;
  *  - ponctuation à sa place : une espace après chaque virgule et aucune avant (« Zoé,Anaïs » → « Zoé, Anaïs »),
  *    pas d'espace autour d'un tiret, espaces simples.
  * Les lettres, accents, tirets et apostrophes lus ne sont jamais changés.
@@ -15,16 +18,32 @@ export const cle = s => sansAccent(s).toUpperCase().replace(/Œ/g, 'OE').replace
 export function texteDocument(t) {
   let s = String(t ?? '').replace(/\s+/g, ' ').trim();
   s = s.replace(/\s*,\s*/g, ', ').replace(/\s*-\s*/g, '-').replace(/^[,\s]+|[,\s]+$/g, '');
-  // casse décidée sur tout le champ : écrit en majuscules sur la pièce, ou en minuscules avec initiales
-  const lettres = [...s].filter(c => c.toLowerCase() !== c.toUpperCase());
-  const maj = lettres.filter(c => c !== c.toLowerCase()).length;
-  if (lettres.length && maj >= 0.75 * lettres.length) return s.toUpperCase();
+  const estMaj = c => c !== c.toLowerCase(), estMin = c => c !== c.toUpperCase();
+  const lettres = [...s].filter(c => estMaj(c) || estMin(c));
+  const champMaj = lettres.length > 0 && lettres.filter(estMaj).length >= 0.75 * lettres.length;
   return s.replace(/\p{L}+/gu, w => {
-    if (w === w.toLowerCase()) return w;                               // particule en minuscules (de, da…)
+    if (w === w.toLowerCase() || w === w.toUpperCase()) return w;
     const l = [...w];
-    return l[0].toUpperCase() + l.slice(1).join('').toLowerCase();     // « ZoÉ » → « Zoé »
+    if (champMaj || l.filter(estMaj).length >= 0.75 * l.length) return w.toUpperCase();
+    return l.map((c, i) => i === 0 ? c.toUpperCase()
+      : estMaj(c) && l[i + 1] && l[i + 2] && estMin(l[i + 1]) && estMin(l[i + 2]) ? c : c.toLowerCase()).join('');
   });
 }
+// Police des formulaires PDF (Helvetica standard, codage WinAnsi) : Latin-1 et quelques signes en plus.
+const WINANSI = new Set([...'€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ']);
+const LETTRES_SANS_ACCENT = { Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', Ħ: 'H', ħ: 'h', ı: 'i', Ŧ: 'T', ŧ: 't', ĸ: 'k', Ŀ: 'L', ŀ: 'l', ŉ: "'n" };
+const ecrivable = c => { const n = c.codePointAt(0); return (n >= 0x20 && n <= 0x7e) || (n >= 0xa0 && n <= 0xff) || WINANSI.has(c); };
+/** Caractères d'un texte que la police des formulaires ne sait pas écrire (« Ł », « Ș », « ễ »…). */
+export const horsPolice = t => [...new Set([...String(t ?? '')].filter(c => !ecrivable(c)))];
+/** Texte écrivable dans la police des formulaires : une lettre absente perd son accent (« Ș » → « S », « Ł » → « L »), comme dans la MRZ. */
+export const versPolice = t => [...String(t ?? '')].map(c => {
+  if (ecrivable(c)) return c;
+  if (LETTRES_SANS_ACCENT[c]) return LETTRES_SANS_ACCENT[c];
+  const d = [...c.normalize('NFD')], base = d[0], accent = d.slice(1).join('');
+  // garder l'accent quand la lettre accentuée existe dans la police sous une autre forme (« ễ » → « ê »)
+  for (const a of [...accent]) { const essai = (base + a).normalize('NFC'); if (essai.length === 1 && ecrivable(essai)) return essai; }
+  return ecrivable(base) ? base : '?';
+}).join('');
 export const premierPrenom = s => String(s || '').split(/[,\s]+/).filter(Boolean)[0] || '';
 export const fr = iso => iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : (iso || '—');
 const plusMois = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
