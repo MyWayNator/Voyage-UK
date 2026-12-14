@@ -49,7 +49,7 @@ export const ECRANS = {
     'Dates en chiffres : jj/mm/aaaa (les barres se placent toutes seules).'],
     piege: 'Si une autre pièce est déjà retenue, l\'appli vous demandera laquelle garder.' },
   ast: { titre: 'Autorisation de sortie (AST)', lignes: [
-    'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies.',
+    'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies. Dans les deux cas, sous chaque case à remplir, l\'extrait de la photo correspondant (nom, prénoms, nom d\'usage, case Père/Mère, téléphone, courriel, dates, signature) permet de comparer d\'un coup d\'œil.',
     'Vérifiez sur l\'image la date « valable jusqu\'au », la case cochée (père, mère…) et la signature, puis cochez « signée ».'],
     piege: 'Le signataire doit être le parent dont la pièce est jointe ; si son nom diffère de celui de l\'enfant, le livret de famille sera demandé.' },
   ceam: { titre: 'Carte européenne d\'assurance maladie', lignes: [

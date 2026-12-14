@@ -57,25 +57,29 @@ export function lireAst(lignes) {
   const c = {};
   // première valeur trouvée seulement (« Nom de la voie », etc. ne doivent pas l'écraser)
   const poser = (k, v) => { if (v && !c[k]) c[k] = v; };
+  // ligne de l'intitulé de chaque case (imprimé, donc repéré même sur une AST manuscrite) : sert à montrer l'extrait de la photo
+  const zones = {}, marquer = (k, o) => { if (!zones[k]) zones[k] = o.l; };
   ls.forEach((o, i) => {
     const t = sansAccent(o.t);
     const zone = dans(o, y1, y2) ? 'enfant' : dans(o, y2, y3) ? 'parent' : dans(o, y3, y4) ? 'duree' : o.y >= y4 ? 'signature' : '';
     let v;
     if (zone === 'enfant' || zone === 'parent') {
-      if (/^nom\s*d.?usage/i.test(t)) { v = apres(ls, i, /usage[^:]*:\s*(.*)$/i); if (zone === 'parent') poser('signataireNomUsage', nettoyer(v)); }
-      else if (/^nom\b[^:]*:/i.test(t)) { v = apres(ls, i, /^nom[^:]*:\s*(.*)$/i); poser(zone === 'enfant' ? 'enfantNom' : 'signataireNom', nettoyer(v)); }
-      else if (/^pr.nom/i.test(t)) { v = apres(ls, i, /^pr.nom[^:]*:\s*(.*)$/i); poser(zone === 'enfant' ? 'enfantPrenoms' : 'signatairePrenoms', nettoyer(v)); }
-      else if (/^n.\s*\(?e?\)?\s*le/i.test(t)) { v = apres(ls, i, /le\s*:?\s*(.*)$/i); poser(zone === 'enfant' ? 'enfantNaissance' : 'signataireNaissance', dateLue(v)); }
-      else if (/t.l.phone/i.test(t)) { v = apres(ls, i, /phone[^:]*:\s*(.*)$/i); const chiffres = String(v || '').replace(/\D/g, ''); if (chiffres.length >= 9) poser('telephone', chiffres.replace(/(\d{2})(?=\d)/g, '$1 ').trim()); }
-      else if (/courriel/i.test(t)) { v = apres(ls, i, /courriel[^:]*:\s*(.*)$/i); const m = String(v || '').replace(/\s/g, '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (m) poser('courriel', m[0].replace(/\.$/, '')); }
-    } else if (zone === 'duree' && /jusqu/i.test(t)) { v = apres(ls, i, /jusqu.?au\s*:?\s*(.*)$/i); poser('finValidite', dateLue(v)); }
-    else if (zone === 'signature' && /^date\s*:/i.test(t)) { v = apres(ls, i, /^date\s*:\s*(.*)$/i); poser('dateSignature', dateLue(v)); }
+      if (/^nom\s*d.?usage/i.test(t)) { v = apres(ls, i, /usage[^:]*:\s*(.*)$/i); if (zone === 'parent') { marquer('signataireNomUsage', o); poser('signataireNomUsage', nettoyer(v)); } }
+      else if (/^nom\b[^:]*:/i.test(t)) { v = apres(ls, i, /^nom[^:]*:\s*(.*)$/i); marquer(zone === 'enfant' ? 'enfantNom' : 'signataireNom', o); poser(zone === 'enfant' ? 'enfantNom' : 'signataireNom', nettoyer(v)); }
+      else if (/^pr.nom/i.test(t)) { v = apres(ls, i, /^pr.nom[^:]*:\s*(.*)$/i); marquer(zone === 'enfant' ? 'enfantPrenoms' : 'signatairePrenoms', o); poser(zone === 'enfant' ? 'enfantPrenoms' : 'signatairePrenoms', nettoyer(v)); }
+      else if (/^n.\s*\(?e?\)?\s*le/i.test(t)) { v = apres(ls, i, /le\s*:?\s*(.*)$/i); marquer(zone === 'enfant' ? 'enfantNaissance' : 'signataireNaissance', o); poser(zone === 'enfant' ? 'enfantNaissance' : 'signataireNaissance', dateLue(v)); }
+      else if (/t.l.phone/i.test(t)) { v = apres(ls, i, /phone[^:]*:\s*(.*)$/i); marquer('telephone', o); const chiffres = String(v || '').replace(/\D/g, ''); if (chiffres.length >= 9) poser('telephone', chiffres.replace(/(\d{2})(?=\d)/g, '$1 ').trim()); }
+      else if (zone === 'parent' && /(^|[^a-z])pere\b/i.test(t) && !/qualit/i.test(t)) marquer('qualite', o);
+      else if (/courriel/i.test(t)) { v = apres(ls, i, /courriel[^:]*:\s*(.*)$/i); marquer('courriel', o); const m = String(v || '').replace(/\s/g, '').match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (m) poser('courriel', m[0].replace(/\.$/, '')); }
+    } else if (zone === 'duree' && /jusqu/i.test(t)) { v = apres(ls, i, /jusqu.?au\s*:?\s*(.*)$/i); marquer('finValidite', o); poser('finValidite', dateLue(v)); }
+    else if (zone === 'signature' && /signature du titulaire/i.test(t) && !/^date/i.test(t)) marquer('signee', o);
+    else if (zone === 'signature' && /^date\s*:/i.test(t)) { v = apres(ls, i, /^date\s*:\s*(.*)$/i); marquer('dateSignature', o); poser('dateSignature', dateLue(v)); }
   });
   // plausibilité des champs clés : décide « imprimée » ou « manuscrite »
   const cles = [nomPlausible(c.enfantNom || ''), nomPlausible(c.enfantPrenoms || ''), !!c.enfantNaissance,
     nomPlausible(c.signataireNom || ''), nomPlausible(c.signatairePrenoms || ''), !!c.finValidite];
   const plausibles = cles.filter(Boolean).length;
-  return { imprimee: plausibles >= 5, plausibles, total: cles.length, champs: c };
+  return { imprimee: plausibles >= 5, plausibles, total: cles.length, champs: c, zones };
 }
 
 /** Compare la lecture de l'AST avec les pièces du dossier : état et note par champ. */

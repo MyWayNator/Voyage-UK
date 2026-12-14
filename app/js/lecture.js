@@ -226,6 +226,36 @@ export function extraitLigne(ligne) {
   return c;
 }
 
+/**
+ * Extrait de la photo pour une case de formulaire : la ligne de l'intitulé (imprimé) et tout ce qui est écrit à sa droite,
+ * jusqu'au bord du texte de la page, découpé en suivant l'inclinaison de la ligne (photo de travers).
+ * Sert à comparer d'un coup d'œil une case manuscrite et la valeur saisie.
+ * options.haut / options.bas : marges au-dessus et au-dessous, en hauteurs de ligne (signature : plus bas).
+ */
+export function extraitZone(ligne, { haut = 0.35, bas = 0.35 } = {}) {
+  if (!ligne || !ligne.unite || !ligne.unite.canvas) return null;
+  const src = ligne.unite.canvas, [p0, p1, , p3] = ligne.boite;
+  let a = Math.atan2(p1[1] - p0[1], p1[0] - p0[0]);
+  if (Math.abs(a) > 0.5) a = 0;
+  const cos = Math.cos(a), sin = Math.sin(a);
+  const hl = Math.max(8, Math.abs((p3[1] - p0[1]) * cos - (p3[0] - p0[0]) * sin));
+  const droite = Math.max(...(ligne.unite.lignes || [ligne]).flatMap(l => l.boite.map(q => q[0])));
+  const m = 0.3 * hl;
+  // repère de la ligne : origine un peu à gauche et au-dessus du coin haut-gauche de l'intitulé
+  const ox = p0[0] - m * cos + haut * hl * sin, oy = p0[1] - m * sin - haut * hl * cos;
+  const long = (droite - p0[0]) / cos + 2 * m, haut_ = hl * (1 + haut + bas);
+  if (long < 4 || haut_ < 4) return null;
+  const k = Math.min(4, (96 * (1 + haut + bas) / 1.7) / haut_);
+  const c = document.createElement('canvas');
+  c.className = 'extrait';
+  c.width = Math.round(long * k); c.height = Math.round(haut_ * k);
+  const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.scale(k, k); g.rotate(-a); g.translate(-ox, -oy);
+  g.drawImage(src, 0, 0);
+  return c;
+}
+
 // ---------- diagnostic de lecture anonymisé ----------
 // Ce que le moteur a vu, sans aucune donnée personnelle : chaque lettre devient A/a, chaque chiffre 9,
 // sauf les intitulés imprimés connus (« Nom », « Date d'expiration »…). Sert à régler la lecture sur de vrais documents.

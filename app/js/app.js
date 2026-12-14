@@ -1587,7 +1587,19 @@ VUES.saisie = (c, { id, cible, lu, images, mode = 'nouvelle' }) => {
  *  - imprimée (remplie en ligne) : champs préremplis d'après la lecture, comparés aux pièces du dossier ;
  *  - manuscrite : l'écriture n'est pas lue ; champs préremplis d'après les pièces déjà saisies.
  */
-VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
+/** Extraits de la photo de l'AST, case par case (calculés avant que la photo soit libérée). */
+const extraitsAst = lecture => {
+  if (!lecture || !lecture.zones) return null;
+  const z = lecture.zones;
+  // signature : sous la ligne « DATE … Signature du titulaire »
+  const out = Object.fromEntries([...Object.entries(z).map(([k, l]) => [k, L.extraitZone(l)]),
+    ['signee', L.extraitZone(z.dateSignature || z.signee, { haut: 0.6, bas: 3 })]].filter(([, x]) => x));
+  return Object.keys(out).length ? out : null;
+};
+// un extrait (canvas) ne peut être affiché qu'à un seul endroit : copie pour un second emplacement
+const copieCanvas = x => { if (!x) return null; const c = document.createElement('canvas'); c.className = x.className; c.width = x.width; c.height = x.height; c.getContext('2d').drawImage(x, 0, 0); return c; };
+
+VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null, extraits = null }) => {
   const p = structuredClone(base.personnes.get(id));
   const corriger = mode === 'corriger' && p.ast;
   const sgAst = signataire(p);
@@ -1604,10 +1616,14 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
   const champ = (lib, k, depuisPieces, attrs = {}) => {
     const i = h('input', { type: 'text', value: val0(k, depuisPieces), ...attrs });
     const e = cmp.etats[k], n = cmp.notes[k];
-    return { entree: i, bloc: h('div', { class: lu ? 'champ' : '' }, lu ? pt(e || 'orange') : null, h('div', {}, h('label', {}, lib), i, n ? h('div', { class: 'note' }, n) : null)) };
+    return { entree: i, bloc: h('div', { class: lu ? 'champ' : '' }, lu ? pt(e || 'orange') : null, h('div', {}, h('label', {}, lib), i, n ? h('div', { class: 'note' }, n) : null, ...extrait(k))) };
   };
+  // sous chaque case : l'extrait de la photo à comparer (AST manuscrite comme imprimée)
+  const ex = extraits || {};
+  const extrait = (...cles) => cles.map(k => copieCanvas(ex[k])).filter(Boolean);
   const eN = champ('Nom de l\'enfant', 'enfantNom', enfant.nom || p.nom), eP = champ('Prénoms de l\'enfant', 'enfantPrenoms', enfant.prenoms || p.prenom);
   const sN = champ('Nom du parent signataire', 'signataireNom', par.nom), sP = champ('Prénoms du parent signataire', 'signatairePrenoms', par.prenoms);
+  sN.bloc.lastChild.append(...extrait('signataireNomUsage'));   // case « Nom d'usage » juste en dessous sur le formulaire
   const qual = h('select', {}, ['', 'mère', 'père', 'tuteur ou tutrice', 'autre titulaire de l\'autorité parentale'].map(q => h('option', { value: q, selected: (a.qualite || qualiteProposee) === q }, q || '—')));
   const tel = champ('Téléphone du parent (contact d\'urgence)', 'telephone', '', { type: 'tel' }), mail = champ('Courriel du parent', 'courriel', '', { type: 'email' });
   const fin = champDate(a.finValidite || (lu && lu.finValidite));
@@ -1621,11 +1637,11 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null }) => {
   ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier')),
     h('h1', {}, `${corriger ? 'Corriger l\'AST' : p.ast ? 'Nouvelle AST (refaite)' : 'AST'} — ${p.nom} ${p.prenom}`), blocImages(images),
     h('section', {}, bandeau, h('p', { class: 'hint' }, 'Formulaire Cerfa 15646. Le nom du signataire doit être celui de la pièce du parent jointe ; si les noms de l\'enfant et du parent diffèrent, le livret de famille est exigé.'),
-      h('div', { class: 'grille' }, eN.bloc, eP.bloc, sN.bloc, sP.bloc,
-        h('div', {}, h('label', {}, 'Qualité du signataire (case cochée)'), qual, qualiteProposee && !a.qualite ? h('div', { class: 'note' }, 'proposée d\'après la pièce du parent : vérifiez la case cochée') : null),
+      h('div', { class: extraits ? 'ast-extraits' : 'grille' }, eN.bloc, eP.bloc, sN.bloc, sP.bloc,
+        h('div', {}, h('label', {}, 'Qualité du signataire (case cochée)'), qual, qualiteProposee && !a.qualite ? h('div', { class: 'note' }, 'proposée d\'après la pièce du parent : vérifiez la case cochée') : null, ...extrait('qualite')),
         tel.bloc, mail.bloc,
-        h('div', {}, h('label', {}, 'Sortie autorisée jusqu\'au'), fin), h('div', {}, h('label', {}, 'Date de signature'), dsig)),
-      h('label', { class: 'case' }, signee, 'Le formulaire est signé'),
+        h('div', {}, h('label', {}, 'Sortie autorisée jusqu\'au'), fin, ...extrait('finValidite')), h('div', {}, h('label', {}, 'Date de signature'), dsig, ...extrait('dateSignature'))),
+      h('label', { class: 'case' }, signee, 'Le formulaire est signé'), ...extrait('signee'),
       h('div', { class: 'boutons' }, h('button', { onclick: async () => {
         const val = { enfantNom: eN.entree.value.trim(), enfantPrenoms: eP.entree.value.trim(), signataireNom: sN.entree.value.trim(),
           signatairePrenoms: sP.entree.value.trim(), qualite: qual.value, telephone: tel.entree.value.trim(), courriel: mail.entree.value.trim(),
@@ -1837,7 +1853,7 @@ function carte(piece, zone, eleveFixe) {
     }
     const titre = astLue ? `AST (Cerfa 15646) reconnue — ${astLue.imprimee ? 'remplie en ligne' : 'manuscrite'}` : ceamLue ? 'CEAM reconnue' : 'Document sans MRZ';
     const boutonAst = eleveFixe
-      ? h('button', { class: astLue || !ceamLue ? '' : 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ast', { id: p.id, images: im, mode: 'nouvelle', lecture: astLue }); }) }, astLue && astLue.imprimee ? 'C\'est l\'AST : vérifier la lecture' : 'C\'est l\'AST : la saisir')
+      ? h('button', { class: astLue || !ceamLue ? '' : 'secondaire', onclick: () => pourDossier(p => { const im = images(), ex = extraitsAst(astLue); finir(); afficher('ast', { id: p.id, images: im, mode: 'nouvelle', lecture: astLue, extraits: ex }); }) }, astLue && astLue.imprimee ? 'C\'est l\'AST : vérifier la lecture' : 'C\'est l\'AST : la saisir')
       : h('button', { class: 'secondaire', onclick: () => message('Les AST se saisissent depuis le dossier de l\'élève (Voyageurs, puis son nom) : le rattachement est ainsi sûr.', true) }, 'C\'est l\'AST');
     ap(div, h('h3', {}, titre), vign,
       h('p', { class: 'hint' }, astLue ? (eleveFixe ? 'Les champs lus seront comparés aux pièces du dossier.' : 'Une AST se saisit depuis le dossier de l\'élève.') : ceamLue ? 'Nom, prénoms, date de naissance et expiration lus ; aucun numéro n\'est gardé.' : 'Pas de bande MRZ lisible : AST, CEAM, livret de famille, ou pièce mal cadrée. Indiquez ce que c\'est.'),
