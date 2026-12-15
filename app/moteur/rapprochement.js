@@ -189,7 +189,10 @@
    */
   function nomUsagePiece(lignes, nomMrz) {
     const propre = t => String(t || '').replace(/^[\s:\/,.-]+|[\s:\/,]+$/g, '').trim();
-    const valable = t => t && /\p{L}{2}/u.test(t) && !LIBELLE_USAGE.test(t) && !AUTRE_LIBELLE.test(t) && cle(t.replace(PREFIXE_USAGE, '')) !== cle(nomMrz || '');
+    // un nom d'usage est imprimé en majuscules (après « ép. », « épouse », « Vve » éventuels) : la fin d'un intitulé
+    // (« Usual name », « Alternate name », même mal lue) n'en est pas un
+    const enMajuscules = t => { const n = t.replace(PREFIXE_USAGE, ''); return /\p{Lu}{2}/u.test(n) && !/\p{Ll}/u.test(n); };
+    const valable = t => t && enMajuscules(t) && !/USU[A-Z]{1,2}L|ALTERN|N[A-Z]?A?R?N?ME\b/i.test(t) && !LIBELLE_USAGE.test(t) && !AUTRE_LIBELLE.test(t) && cle(t.replace(PREFIXE_USAGE, '')) !== cle(nomMrz || '');
     for (let i = 0; i < lignes.length; i++) {
       const t = lignes[i].texte, m = t.match(LIBELLE_USAGE);
       if (!m) continue;
