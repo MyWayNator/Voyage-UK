@@ -245,3 +245,4 @@ a.bouton.secondaire { background: transparent; color: var(--accent); }
 /* bouton « Recharger les données » et heure du dernier chargement */
 .boutons.recharger { align-items: center; margin: 4px 0 12px; }
 .boutons.recharger .muted { font-size: .85em; flex: 1 1 200px; }
+.vignette-a-part { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }

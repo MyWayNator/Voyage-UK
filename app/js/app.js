@@ -15,6 +15,7 @@ import * as ENT from './fichesent.js';
 import * as Tr from './trombi.js';
 import * as HO from './homeoffice.js';
 import * as Mo from './moteurs.js';
+import * as TL from './testlecture.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -97,7 +98,7 @@ async function agir(texte, f) {
 // ---------- navigation ----------
 const VUES = {};
 // écran → onglet du bandeau
-const ONGLET = { tableau: 'tableau', lot: 'tableau', voyageurs: 'voyageurs', classes: 'voyageurs', imports: 'voyageurs', fiche: 'voyageurs', saisie: 'voyageurs', ast: 'voyageurs', ceam: 'voyageurs',
+const ONGLET = { tableau: 'tableau', lot: 'tableau', testLecture: 'tableau', voyageurs: 'voyageurs', classes: 'voyageurs', imports: 'voyageurs', fiche: 'voyageurs', saisie: 'voyageurs', ast: 'voyageurs', ceam: 'voyageurs',
   envois: 'envois', courrier: 'envois', homeoffice: 'envois', verification: 'voyageurs', reglages: 'reglages', motDePasse: 'reglages', aide: null };
 const largeEcran = () => window.matchMedia('(min-width: 1100px)').matches;
 
@@ -184,7 +185,7 @@ const boutonRecharger = () => h('div', { class: 'boutons serres recharger' },
   h('button', { class: 'secondaire', onclick: () => rechargerDonnees() }, '⟳ Recharger les données'),
   h('span', { class: 'muted' }, `Chargées à ${heureCharge()} : rechargez pour voir le travail des collègues.`));
 // Retour dans l'appli après quelques minutes : rechargement automatique, sauf pendant une saisie.
-const RECHARGE_AUTO_MS = 5 * 60e3, VUES_SAISIE = new Set(['saisie', 'ast', 'ceam', 'lot', 'imports', 'motDePasse', 'courrier', 'homeoffice', 'connexion', 'installation', 'creerVoyage']);
+const RECHARGE_AUTO_MS = 5 * 60e3, VUES_SAISIE = new Set(['saisie', 'ast', 'ceam', 'lot', 'testLecture', 'imports', 'motDePasse', 'courrier', 'homeoffice', 'connexion', 'installation', 'creerVoyage']);
 let saisieEnCours = false;
 document.addEventListener('input', () => { saisieEnCours = true; }, true);
 document.addEventListener('visibilitychange', () => {
@@ -441,7 +442,8 @@ VUES.tableau = c => {
     h('section', {}, h('div', { class: 'grands-boutons' },
       h('button', { onclick: () => { derniereRecherche = ''; afficher('voyageurs'); } }, 'Un élève m\'apporte des documents', h('small', {}, 'Taper quelques lettres de son nom, puis photographier dans son dossier')),
       h('button', { class: 'secondaire', onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce', h('small', {}, 'Le dossier est créé d\'après la pièce, la classe retrouvée dans les listes')),
-      h('button', { class: 'secondaire', onclick: () => afficher('lot') }, 'Déposer un PDF de photocopies', h('small', {}, 'Plusieurs élèves d\'un coup, chaque pièce proposée pour le bon élève')))),
+      h('button', { class: 'secondaire', onclick: () => afficher('lot') }, 'Déposer un PDF de photocopies', h('small', {}, 'Plusieurs élèves d\'un coup, chaque pièce proposée pour le bon élève')),
+      enDemo() ? h('button', { class: 'secondaire', onclick: () => afficher('testLecture') }, 'Mode test de lecture', h('small', {}, 'Lire en lot vos propres pièces sans rien enregistrer, puis exporter les diagnostics anonymes')) : null)),
     alertes.length ? h('section', {}, h('h2', {}, 'À faire maintenant'), alertes) : null,
     h('section', {}, h('h2', {}, 'En un coup d\'œil'), h('div', { class: 'chiffres' },
       chiffre(eleves.length, 'élèves', null, 'tous'), chiffre(adultes.length, 'adultes', null, 'adultes'),
@@ -1947,7 +1949,7 @@ $('#entreePhoto').addEventListener('change', e => { const f = [...e.target.files
 $('#entreeFichiers').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (attenteFichiers) attenteFichiers(f, 'import'); });
 
 /** Ouvre l'appareil photo ou le choix de fichiers, lit les documents et affiche une carte par document trouvé. */
-function capturer(mode, zone, eleve) {
+function capturer(mode, zone, eleve, rendu = afficherCartes) {
   attenteFichiers = async (fichiers, source) => {
     if (!fichiers.length) return;
     const unites = await agir('Préparation des images…', () => L.unitesDepuis(fichiers, source, t => attente(t)));
@@ -1955,12 +1957,14 @@ function capturer(mode, zone, eleve) {
     depots.set(cleDepot(eleve), (depots.get(cleDepot(eleve)) || []).concat(unites));
     const ok = await agir('Lecture…', async () => {
       for (const [i, u] of unites.entries()) {
+        const t0 = performance.now();
         await L.analyser(u, t => attente(`${t}`, i, unites.length));
+        u.duree = Math.round(performance.now() - t0);   // temps de lecture (mode test de lecture)
       }
       return true;
     });
     if (!ok) return;
-    afficherCartes(zone, eleve);
+    rendu(zone, eleve);
     const photos = unites.some(u => u.source !== 'PDF');
     message(photos && source === 'import' ? 'Pensez à supprimer ces photos de la galerie (et de « Supprimés récemment »).' : 'Lecture terminée : vérifiez puis validez chaque document.');
   };
@@ -2037,12 +2041,7 @@ function carte(piece, zone, eleveFixe) {
   const finir = () => { piece.unites.forEach(u => { u.traitee = true; u.canvas = null; u.lignes = null; }); afficherCartes(zone, eleveFixe && base.personnes.get(eleveFixe.id)); };
   const apres = p => { finir(); if (eleveFixe || nouveau) afficher('fiche', { id: p.id }); };
   const boutonDiag = () => h('div', { class: 'boutons serres', style: 'margin-top:6px' }, h('button', { class: 'petit secondaire', onclick: () => {
-    const lu0 = piece.mrz ? L.lirePiece(piece) : null, lignes0 = piece.unites.flatMap(u => u.lignes || []);
-    const resultat = lu0 ? Object.fromEntries(Object.entries(lu0.champs).map(([k, x]) => [k, x.valeur ? x.etat : 'non lu']))
-      : D.estAst(lignes0) ? { type: 'AST', ...Object.fromEntries(Object.entries(D.lireAst(lignes0).champs).map(([k, x]) => [k, x ? 'lu' : 'non lu'])), imprimee: D.lireAst(lignes0).imprimee }
-      : D.estCeam(lignes0) ? { type: 'CEAM', ...Object.fromEntries(['nom', 'prenoms', 'naissance', 'expiration'].map(k => [k, D.lireCeam(lignes0)[k] ? 'lu' : 'non lu'])) }
-      : { type: 'non reconnu' };
-    montrerDiagnostic(L.diagnostic(piece, resultat));
+    montrerDiagnostic(L.diagnostic(piece, resultatLecture(piece)));
   } }, 'Diagnostic de lecture (sans donnée personnelle)'));
   const vign = h('div', { class: 'vignettes' }, piece.unites.map(u => {
     const cv = L.vignette(u); cv.title = 'Appuyer pour agrandir'; cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv;
@@ -2165,6 +2164,14 @@ function carte(piece, zone, eleveFixe) {
     h('div', { class: 'boutons' }, bElv, bPar, h('button', { class: 'danger', onclick: finir }, 'Ignorer')), boutonDiag());
   return div;
 }
+/** États des champs lus (jamais leurs valeurs) : sert au diagnostic et au mode test. */
+function resultatLecture(piece) {
+  const lu0 = piece.mrz ? L.lirePiece(piece) : null, lignes0 = piece.unites.flatMap(u => u.lignes || []);
+  if (lu0) return Object.fromEntries(Object.entries(lu0.champs).map(([k, x]) => [k, x.valeur ? x.etat : 'non lu']));
+  if (D.estAst(lignes0)) { const a = D.lireAst(lignes0); return { type: 'AST', ...Object.fromEntries(CHAMPS_AST_TEST.map(([k]) => [k, a.champs[k] ? 'lu' : 'non lu'])), imprimee: a.imprimee }; }
+  if (D.estCeam(lignes0)) { const c0 = D.lireCeam(lignes0); return { type: 'CEAM', ...Object.fromEntries(['nom', 'prenoms', 'naissance', 'expiration'].map(k => [k, c0[k] ? 'lu' : 'non lu'])) }; }
+  return { type: 'non reconnu' };
+}
 function montrerDiagnostic(texte) {
   const zone = h('textarea', { readonly: true, style: 'min-height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace' }); zone.value = texte;
   const fond = h('div', { id: 'choix' });
@@ -2194,6 +2201,116 @@ VUES.lot = (c, { nouveau } = {}) => {
     h('p', { class: 'hint' }, 'Supprimez le PDF du copieur et de votre ordinateur une fois le dépôt terminé.'));
   if (depots.has('lot')) afficherCartes(resultats, null);
 };
+
+// =====================================================================
+// Mode test de lecture (depuis la démonstration) : rien n'est enregistré
+// =====================================================================
+const CHAMPS_AST_TEST = [['enfantNom', 'Enfant : nom'], ['enfantPrenoms', 'Enfant : prénoms'], ['enfantNaissance', 'Enfant : né(e) le', 'date'],
+  ['signataireNom', 'Signataire : nom'], ['signataireNomUsage', 'Signataire : nom d\'usage'], ['signatairePrenoms', 'Signataire : prénoms'], ['signataireNaissance', 'Signataire : né(e) le', 'date'],
+  ['telephone', 'Téléphone'], ['courriel', 'Courriel'], ['finValidite', 'Sortie autorisée jusqu\'au', 'date'], ['dateSignature', 'Date de signature', 'date'], ['pieceDelivrance', 'Partie 5 : délivré(e) le', 'date']];
+const CHAMPS_CEAM_TEST = [['nom', 'Nom (case 3)'], ['prenoms', 'Prénoms (case 4)'], ['naissance', 'Date de naissance (case 5)', 'date'], ['expiration', 'Date d\'expiration (case 9)', 'date']];
+let journalTest = [];   // un élément par document validé ou ignoré ; seulement en mémoire, sans aucune valeur lue
+
+VUES.testLecture = c => {
+  if (!enDemo()) { afficher('tableau'); return; }
+  const resultats = h('div'), bilanZone = h('div');
+  const majBilan = () => {
+    const n = journalTest.length, corriges = journalTest.filter(x => x.ecarts && Object.keys(x.ecarts).length).length;
+    bilanZone.replaceChildren(h('p', {}, n ? `${n} document(s) noté(s), dont ${corriges} avec au moins une correction.` : 'Aucun document noté pour l\'instant.'),
+      h('div', { class: 'boutons' },
+        h('button', { disabled: !n, onclick: () => exporterTest() }, 'Exporter les diagnostics'),
+        h('button', { class: 'secondaire', disabled: !n, onclick: () => { if (confirm('Effacer le journal de test ?')) { journalTest = []; majBilan(); } } }, 'Recommencer')));
+  };
+  resultats.addEventListener('journal', majBilan);
+  ap(c, h('h1', {}, 'Mode test de lecture'),
+    h('section', {}, h('div', { class: 'bandeau orange' }, 'Mode test : rien n\'est enregistré, aucun dossier n\'est créé. Les photos restent sur cet appareil le temps du test.'),
+      h('p', {}, 'Déposez d\'un coup toutes les photos des pièces (CNI, passeports, AST, CEAM). Pour chaque document, corrigez la lecture comme d\'habitude, puis « Valider la lecture ». À la fin, « Exporter les diagnostics » : le fichier dit ce que le moteur a vu et ce que vous avez corrigé (casse, accent, lettre en trop…), sans aucun nom, date ni numéro, avec l\'appareil, le navigateur et le temps de lecture.'),
+      h('div', { class: 'boutons' },
+        h('button', { onclick: () => capturer('fichiers', resultats, { id: 'test' }, afficherCartesTest) }, 'Déposer les photos'),
+        h('button', { class: 'secondaire', onclick: () => capturer('photo', resultats, { id: 'test' }, afficherCartesTest) }, 'Prendre une photo'))),
+    resultats,
+    h('section', {}, h('h2', {}, 'Diagnostics'), bilanZone),
+    h('p', { class: 'hint' }, 'Supprimez ensuite les photos de la galerie (et de « Supprimés récemment »).'));
+  majBilan();
+  if (depots.has('test')) afficherCartesTest(resultats);
+};
+
+function afficherCartesTest(zone) {
+  const reste = (depots.get('test') || []).filter(u => !u.traitee);
+  if (reste.length) depots.set('test', reste); else depots.delete('test');
+  const pieces = L.regrouper(reste);
+  zone.replaceChildren(...pieces.map(piece => carteTest(piece, zone)));
+  if (pieces.length) zone.prepend(h('p', { class: 'hint' }, `${pieces.length} document(s) à vérifier.`));
+  zone.dispatchEvent(new Event('journal'));
+}
+
+function carteTest(piece, zone) {
+  const debut = Date.now();
+  const resultat = resultatLecture(piece);
+  const lu = piece.mrz ? L.lirePiece(piece) : null, lignes = piece.unites.flatMap(u => u.lignes || []);
+  const ast = !lu && D.estAst(lignes) ? D.lireAst(lignes) : null, ceam = !lu && !ast && D.estCeam(lignes) ? D.lireCeam(lignes) : null;
+  const type = lu ? (TYPES_PIECE[lu.format] || lu.format) : ast ? 'AST' : ceam ? 'CEAM' : 'non reconnu';
+  const noter = (ecarts, statut) => {
+    let diag; try { diag = JSON.parse(L.diagnostic(piece, resultat)); } catch { diag = null; }
+    journalTest.push({ n: journalTest.length + 1, type, statut, dureeLecture: piece.unites.reduce((t, u) => t + (u.duree || 0), 0), dureeVerification: Math.round((Date.now() - debut) / 1000),
+      images: piece.unites.length, etats: resultat, ecarts, diagnostic: diag });
+    piece.unites.forEach(u => { u.traitee = true; u.canvas = null; u.lignes = null; });
+    afficherCartesTest(zone);
+  };
+  // en test, des pièces de la même famille se ressemblent (même nom) : chaque image jointe peut être remise à part
+  const vign = h('div', { class: 'vignettes' }, piece.unites.map((u, i) => { const cv = L.vignette(u); cv.addEventListener('click', () => cv.classList.toggle('grand'));
+    return i === 0 || piece.unites.length < 2 ? cv : h('div', { class: 'vignette-a-part' }, cv, h('button', { class: 'petit secondaire', onclick: () => { separer(u); afficherCartesTest(zone); } }, 'À part')); }));
+  const div = h('div', { class: 'carte' }, h('h3', {}, `Document : ${type}`), vign);
+  if (piece.douteuse) ap(div, h('div', { class: 'bandeau orange' }, 'Une image a été jointe à ce document sans preuve : est-ce bien son autre face ? ',
+    h('button', { class: 'petit secondaire', onclick: () => { separer(piece.douteuse); afficherCartesTest(zone); } }, 'Non, c\'est un autre document')));
+  const ignorer = h('button', { class: 'danger', onclick: () => noter(null, 'ignoré') }, 'Ignorer (non noté comme corrigé)');
+  if (lu) {
+    const f = formIdentite(lu);
+    const lus = Object.fromEntries(Object.entries(lu.champs).map(([k, x]) => [k, x.valeur || '']));
+    ap(div, f.bloc, h('div', { class: 'boutons' }, h('button', { onclick: () => {
+      let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
+      noter(TL.ecarts(lus, val, CHAMPS_ID.map(([k]) => k)), 'validé');
+    } }, 'Valider la lecture'), ignorer));
+  } else if (ast || ceam) {
+    const champs = ast ? CHAMPS_AST_TEST : CHAMPS_CEAM_TEST, lus = ast ? ast.champs : ceam;
+    const entrees = {};
+    const blocs = champs.map(([k, lib, t]) => {
+      const i = t === 'date' ? champDate(lus[k] || '') : h('input', { type: 'text', value: lus[k] || '' });
+      entrees[k] = i;
+      return h('div', { class: 'champ' }, pt(lus[k] ? 'orange' : 'gris'), h('div', {}, h('label', {}, lib), i));
+    });
+    ap(div, h('p', { class: 'hint' }, ast ? `AST ${ast.imprimee ? 'remplie en ligne' : 'manuscrite'} : corrigez chaque case d'après le document (laissez vide une case vide).` : 'CEAM : corrigez d\'après la carte.'),
+      h('div', { class: 'grille' }, blocs),
+      h('div', { class: 'boutons' }, h('button', { onclick: () => {
+        const val = Object.fromEntries(Object.entries(entrees).map(([k, i]) => [k, i.value.trim()]));
+        noter(TL.ecarts(lus, val, champs.map(([k]) => k)), 'validé');
+      } }, 'Valider la lecture'), ignorer));
+  } else {
+    const sorte = h('select', {}, ['pièce d\'identité (MRZ non lue)', 'AST', 'CEAM', 'livret de famille', 'autre'].map(x => h('option', {}, x)));
+    ap(div, h('p', { class: 'hint' }, 'Document non reconnu. Indiquez ce que c\'était, cela aide au réglage.'), h('label', {}, 'C\'était'), sorte,
+      h('div', { class: 'boutons' }, h('button', { onclick: () => noter({ reconnu: { quoi: ['non reconnu : ' + sorte.value] } }, 'non reconnu') }, 'Noter'), ignorer));
+  }
+  return div;
+}
+
+function exporterTest() {
+  const texte = JSON.stringify({ appli: 'voyage-uk', format: 'diagnostics-lecture', version: 1, le: new Date().toISOString().slice(0, 16), ...TL.navigateur(),
+    ecran: `${screen.width}x${screen.height}@${window.devicePixelRatio || 1}`,
+    note: 'dureeLecture en millisecondes (le premier document de la séance inclut le chargement des moteurs) ; dureeVerification en secondes', documents: journalTest });
+  const zone = h('textarea', { readonly: true, style: 'min-height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace' }); zone.value = texte;
+  const fond = h('div', { id: 'choix' });
+  ap(fond, h('div', { class: 'carte' }, h('h2', {}, 'Diagnostics de lecture'),
+    h('p', { class: 'hint' }, `${journalTest.length} document(s). Aucun nom, aucune date, aucun numéro, aucune image : les lettres lues sont remplacées par A, les chiffres par 9, et les corrections sont décrites sans leur valeur. Téléchargez le fichier ou copiez le texte, puis envoyez-le.`),
+    zone,
+    h('div', { class: 'boutons' },
+      h('button', { onclick: () => {
+        const a = h('a', { href: URL.createObjectURL(new Blob([texte], { type: 'application/json' })), download: `diagnostics-lecture-${new Date().toISOString().slice(0, 10)}.json` });
+        document.body.append(a); a.click(); a.remove();
+      } }, 'Télécharger le fichier'),
+      h('button', { class: 'secondaire', onclick: async () => { try { await navigator.clipboard.writeText(texte); message('Diagnostics copiés.'); } catch { zone.select(); message('Sélectionnez le texte et copiez-le.'); } } }, 'Copier'),
+      h('button', { class: 'secondaire', onclick: () => fond.remove() }, 'Fermer'))));
+  document.body.append(fond);
+}
 
 // =====================================================================
 // Réglages

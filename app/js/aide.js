@@ -54,7 +54,7 @@ export const ECRANS = {
     'Date de délivrance : lue quand la pièce l\'imprime (passeport, carte), sinon à saisir ; pour la pièce d\'un parent, elle est comparée à la partie 5 de l\'AST.',
     'Nom d\'usage (« ép. DURAND ») : lu s\'il est imprimé, toujours à vérifier ; laissez la case vide s\'il n\'y en a pas. Il sert à retrouver le parent signataire et à décider si le livret de famille est exigé ; le formulaire Home Office et les listes gardent le nom de naissance.'],
     piege: 'Si une autre pièce est déjà retenue, l\'appli vous demandera laquelle garder.' },
-  ast: { titre: 'Autorisation de sortie (AST)', lignes: [
+  ast: { titre: 'Autorisation de sortie (AST) Il est gardé tel qu\'imprimé (casse, accents, mention « ép. », « Vve », « Div. »…), mais la mention est ignorée dans toutes les comparaisons.', lignes: [
     'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies. Dans les deux cas, sous chaque case à remplir, l\'extrait de la photo correspondant (nom, prénoms, nom d\'usage, case Père/Mère, téléphone, courriel, dates, signature) permet de comparer d\'un coup d\'œil.',
     'Case « Nom d\'usage » du parent (souvent le nom d\'épouse) : le signataire est retrouvé par son nom ou son nom d\'usage. Le livret de famille n\'est exigé que si le nom de l\'enfant ne se retrouve dans aucun nom du parent (une partie d\'un nom composé suffit).',
     'Partie 5 de l\'AST (pièce du parent jointe) : cochez le type de pièce et saisissez la date de délivrance ; elle est comparée à la date de délivrance de la pièce du parent reçue, pour vérifier que c\'est la même.',
@@ -85,8 +85,16 @@ export const ECRANS = {
     'Ce qu\'on demande : autres documents (fiche sanitaire…) et échéancier.',
     'Santé et repas : éléments supplémentaires à cocher dans le dossier de chaque élève (sans gluten…).',
     'Mon compte : votre charte graphique (couleurs et logo, pour vous seul), le mode clair ou sombre, votre pastille, votre mot de passe.',
-    'Comptes des profs (administrateurs), la sauvegarde.'],
+    'Comptes des profs (administrateurs), la sauvegarde.',
+    '« ⟳ Recharger les données » (ici, sur l\'Accueil et dans le menu à votre nom) : affiche le travail des collègues sans quitter l\'appli ; l\'heure du dernier chargement est indiquée. En revenant dans l\'appli après 5 minutes ou plus, les données sont rechargées toutes seules, sauf pendant une saisie.',
+    'Mon compte → « Garder les moteurs de lecture sur cet appareil (32 Mo) » : la lecture des pièces démarre bien plus vite ; ils ne sont retéléchargés que lorsqu\'une version de l\'appli les change. Aucune donnée d\'élève n\'y figure. « Supprimer les moteurs de cet appareil » à la fin du voyage (un rappel s\'affiche sur l\'Accueil). Impossible en navigation privée : l\'appli les télécharge alors à chaque ouverture.'],
     piege: 'Faites une sauvegarde chaque semaine et rangez-la sur une clé USB.' },
+  testLecture: { titre: 'Mode test de lecture', lignes: [
+    'Depuis la démonstration (Accueil → « Mode test de lecture ») : rien n\'est enregistré, aucun dossier n\'est créé.',
+    'Déposez d\'un coup toutes les photos de pièces (CNI, passeports, AST, CEAM). Une image rattachée à tort à un document se remet « À part ».',
+    'Corrigez chaque lecture comme d\'habitude puis « Valider la lecture » ; un document non reconnu : dites ce que c\'était puis « Noter ».',
+    '« Exporter les diagnostics » : un fichier (ou un texte à copier) avec, pour chaque document, ce que le moteur a vu rendu anonyme, l\'état de chaque champ, la nature des corrections (casse, accent, lettre en trop, tiret, mot manquant…) sans leur valeur, l\'appareil, le navigateur et le temps de lecture.'],
+    piege: 'Supprimez ensuite les photos de la galerie (et de « Supprimés récemment »).' },
   motDePasse: { titre: 'Mot de passe', lignes: ['12 caractères au moins. Personne d\'autre ne le connaît : en cas d\'oubli, un administrateur vous en donne un nouveau, provisoire.'] }
 };
 
