@@ -180,31 +180,71 @@
   }
 
   // ---------- nom d'usage ----------
-  const LIBELLE_USAGE = /NOM\s*D.?\s*USAGE|USUAL\s*NAME|ALTERNATIVE\s*NAME/i;
-  const PREFIXE_USAGE = /^(?:[ÉE]P(?:OUSE|SE)?|VVE|VEUVE)\.?\s+(?=\p{L})/iu;
-  const AUTRE_LIBELLE = /^(PR[ÉE]NOM|GIVEN|SEXE|SEX|N[ÉE]\(?E?\)?\s|DATE|LIEU|NATIONALIT|TAILLE|SIGNATURE|DOMICILE|ADRESSE)/i;
+  // Ligne « Nom d'usage » des CNI et passeports, éventuellement précédée d'une mention (mariage, divorce, veuvage).
+  // Sources (recherche du 15/12/2026) : service-public.gouv.fr F868, référentiel d'identitovigilance (RNIV) ;
+  // aucune liste officielle des abréviations : celles vues sur des titres sont reconnues, avec ou sans point ni espace.
+  // Même liste que MENTION_USAGE de app/js/regles.js (ce fichier ne peut pas l'importer).
+  const MENTION_USAGE = /^\s*(?:(?:[ÉE]POU(?:X|SE)|DIVORC[ÉE]E?)(?:\s+(?:DE|D['’])\s*|\.\s*|\s+)|(?:[ÉE]PSE|[ÉE]PS|[ÉE]P|DIV|VVE|VEUVE|VEUF|USAGE)(?:\.\s*|\s+))(?=\p{L})/iu;
+  const LIBELLE_USAGE = /NOM\s*D\W?\s*USAGE|N0M\s*D\W?\s*USAGE/i;
+  // mots de l'intitulé bilingue (« Usual name », « Alternate name »), même mal lus
+  const MOTS_INTITULE = ['USUAL', 'NAME', 'NAMES', 'ALTERNATE', 'ALTERNATIVE', 'SURNAME', 'NOM', 'DUSAGE', 'USAGE'];
+  const motIntitule = m => {
+    const k = cle(m).replace(/RN/g, 'M').replace(/VV/g, 'W');   // « narne » → NAME
+    if (k.length < 3) return false;
+    if (MOTS_INTITULE.some(x => distance(k, x) <= (x.length >= 7 ? 2 : 1))) return true;
+    // mots collés par l'OCR (« Alternatelname », « Usualname ») ; casse ignorée, comme le reste
+    return /^(ALTERN|USUA)/.test(k) || (k.length > 5 && /N[A-Z]?ME?S?$/.test(k) && /^(ALT|USU|SUR)/.test(k));
+  };
+  const AUTRE_LIBELLE = /^(PR[ÉE]NOM|GIVEN|SEXE|SEX\b|N[ÉE]\(?E?\)?\s|DATE|LIEU|NATIONALIT|TAILLE|SIGNATURE|DOMICILE|ADRESSE|N°|NUM[ÉE]RO|CARTE|R[ÉE]PUBLIQUE)/i;
+  const boiteDe = l => {
+    if (!l.boite) return null;
+    const xs = l.boite.map(q => q[0]), ys = l.boite.map(q => q[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), h: Math.max(...ys) - Math.min(...ys) };
+  };
   /**
-   * Nom d'usage imprimé (« Nom d'usage : ép. DURAND », « ép. DURAND » sous le nom des anciennes CNI).
-   * Non contrôlable par la MRZ : toujours à vérifier. Gardé tel qu'imprimé (préfixe « ép. » compris).
+   * Nom d'usage imprimé, gardé tel qu'il apparaît (casse, accents, tirets, mention « ép. » comprise).
+   * Repéré par sa place : suite de la ligne « Nom d'usage », sinon ligne juste en dessous (alignée à gauche),
+   * sinon une ligne qui commence par une mention (« ép. DURAND » sous le nom des anciennes CNI).
+   * Non contrôlable par la MRZ : toujours à vérifier.
    */
   function nomUsagePiece(lignes, nomMrz) {
-    const propre = t => String(t || '').replace(/^[\s:\/,.-]+|[\s:\/,]+$/g, '').trim();
-    // un nom d'usage est imprimé en majuscules (après « ép. », « épouse », « Vve » éventuels) : la fin d'un intitulé
-    // (« Usual name », « Alternate name », même mal lue) n'en est pas un
-    const enMajuscules = t => { const n = t.replace(PREFIXE_USAGE, ''); return /\p{Lu}{2}/u.test(n) && !/\p{Ll}/u.test(n); };
-    const valable = t => t && enMajuscules(t) && !/USU[A-Z]{1,2}L|ALTERN|N[A-Z]?A?R?N?ME\b/i.test(t) && !LIBELLE_USAGE.test(t) && !AUTRE_LIBELLE.test(t) && cle(t.replace(PREFIXE_USAGE, '')) !== cle(nomMrz || '');
+    const propre = t => String(t || '').replace(/^[\s:\/,.\-|]+|[\s:\/,|]+$/g, '').replace(/\s{2,}/g, ' ').trim();
+    // retire les mots de l'intitulé (en tête et en fin) ; garde le reste tel quel
+    const sansIntitule = t => {
+      let mots = propre(t).split(/\s+/).filter(Boolean);
+      const decoupe = m => m.split(/[\/|]/).filter(Boolean);
+      mots = mots.flatMap(m => /[\/|]/.test(m) ? decoupe(m) : [m]);
+      while (mots.length && (motIntitule(mots[0]) || /^\(?\d+\)?$/.test(mots[0]))) mots.shift();
+      while (mots.length && motIntitule(mots[mots.length - 1])) mots.pop();
+      return propre(mots.join(' '));
+    };
+    const valable = t => {
+      if (!t || !/\p{L}{2}/u.test(t) || /\d{2}/.test(t) || AUTRE_LIBELLE.test(t) || LIBELLE_USAGE.test(t)) return false;
+      const sans = t.replace(MENTION_USAGE, '');
+      if (sans.split(/\s+/).every(motIntitule)) return false;
+      return cle(sans) !== cle(nomMrz || '') && cle(sans).length >= 2;
+    };
     for (let i = 0; i < lignes.length; i++) {
       const t = lignes[i].texte, m = t.match(LIBELLE_USAGE);
       if (!m) continue;
-      // reste de la ligne après le libellé (et son équivalent anglais éventuel)
-      let v = propre(t.slice(m.index + m[0].length).replace(LIBELLE_USAGE, '').replace(/^\s*\(\d+\)/, ''));
-      if (valable(v)) return { texte: v, ligne: lignes[i] };
-      const suivante = lignes[i + 1];
-      if (suivante) { v = propre(suivante.texte); if (valable(v)) return { texte: v, ligne: suivante }; }
+      // 1. même ligne, après l'intitulé
+      const reste = sansIntitule(t.slice(m.index + m[0].length));
+      if (valable(reste)) return { texte: reste, ligne: lignes[i] };
+      // 2. ligne juste en dessous, alignée à gauche sur l'intitulé (positions connues), sinon la suivante
+      const b = boiteDe(lignes[i]);
+      let dessous = null;
+      if (b) {
+        dessous = lignes.filter(l => l !== lignes[i] && boiteDe(l)).map(l => ({ l, q: boiteDe(l) }))
+          .filter(({ q }) => q.y > b.y + b.h * 0.5 && q.y < b.y + b.h * 4 && Math.abs(q.x - b.x) < Math.max(b.h * 3, 40))
+          .sort((u, v) => u.q.y - v.q.y)[0];
+        dessous = dessous && dessous.l;
+      } else dessous = lignes[i + 1];
+      if (dessous) { const v = sansIntitule(dessous.texte); if (valable(v)) return { texte: v, ligne: dessous }; }
     }
+    // 3. ligne qui commence par une mention (« ép. DURAND », « Vve Petit »)
     for (const l of lignes) {
       const v = propre(l.texte);
-      if (PREFIXE_USAGE.test(v) && valable(v)) return { texte: v, ligne: l };
+      if (MENTION_USAGE.test(v) && valable(v)) return { texte: v, ligne: l };
     }
     return null;
   }

@@ -59,9 +59,13 @@ const autresPieces = (p, type) => [...((p.autres || {})[type] || [])].filter(x =
 export const PARENTS = ['pere', 'mere', 'tuteur'];
 export const LIBELLE_PARENT = { pere: 'père', mere: 'mère', tuteur: 'autre responsable' };
 // ---------- noms de naissance et noms d'usage ----------
-const PREFIXE_USAGE = /^(?:[ÉE]P(?:OUSE|SE)?|VVE|VEUVE)\.?\s+/i;
-/** Nom d'usage sans son préfixe (« ép. DURAND » → « DURAND »). */
-export const sansPrefixeUsage = n => String(n || '').trim().replace(PREFIXE_USAGE, '');
+// Mentions qui précèdent un nom d'usage (service-public F868, RNIV) : époux/épouse de, ép., EP, EPS, EPSE,
+// divorcé(e) de, div., veuf/veuve, vve, usage — avec ou sans point, espace, accent ou « de ».
+// Même liste dans app/moteur/rapprochement.js (qui ne peut pas importer ce fichier).
+export const MENTION_USAGE = /^\s*(?:(?:[ÉE]POU(?:X|SE)|DIVORC[ÉE]E?)(?:\s+(?:DE|D['’])\s*|\.\s*|\s+)|(?:[ÉE]PSE|[ÉE]PS|[ÉE]P|DIV|VVE|VEUVE|VEUF|USAGE)(?:\.\s*|\s+))(?=\p{L})/iu;
+/** Nom d'usage sans sa mention (« ép. DURAND », « Veuve Durand », « Div. Durand » → le nom seul) : sert à toutes les comparaisons.
+ *  Le texte imprimé, mention comprise, reste celui qu'on affiche. */
+export const sansPrefixeUsage = n => String(n || '').trim().replace(MENTION_USAGE, '').trim();
 /** Noms d'une pièce (naissance, usage) ou du signataire d'une AST (cases « Nom » et « Nom d'usage »), sans doublon. */
 export const nomsPiece = x => x ? [x.nom, sansPrefixeUsage(x.nomUsage)].filter(n => cle(n)) : [];
 export const nomsSignataire = a => a ? [a.signataireNom, sansPrefixeUsage(a.signataireNomUsage)].filter(n => cle(n)) : [];
