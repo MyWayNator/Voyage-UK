@@ -5,7 +5,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| — | — | (panier vide, vidé le 15/12/2026) | |
+| 1 | 15/12/2026 | Nom d'usage lu tel qu'imprimé, quelle que soit la casse | **Constat (15/12/2026)** : depuis la correction 2232b01, l'appli ne retient un nom d'usage que s'il est écrit en MAJUSCULES (après « ép. », « épouse », « Vve » éventuels), pour écarter la fin de l'intitulé « NOM D'USAGE / Usual name » mal lue. **David ne sait pas si ce nom est toujours en majuscules** sur les cartes : il peut être en minuscules avec initiale majuscule (« ép. Durand »), avec accents, etc. **Demande** : récupérer le nom d'usage **tel qu'il apparaît sur la carte** (casse, accents, tirets, espaces). **Proposition** : ne plus se fier à la casse ; reconnaître la valeur par sa **position** (reste de la ligne de l'intitulé, sinon ligne juste en dessous, alignée à gauche sur l'intitulé quand les positions sont connues) et écarter seulement les **mots de l'intitulé** (NOM D'USAGE, Usual / Alternate / Alternative name, y compris mal lus : comparaison approchée) et les autres intitulés (Prénoms, Sexe, Lieu de naissance…) ; garder le préfixe « ép. » tel qu'imprimé ; toujours orange (non contrôlé par la MRZ) ; correction des casses comme pour les autres noms (texte fidèle, jamais modifié s'il est tout en majuscules ou tout en minuscules). **À tester** sur des diagnostics anonymisés de cartes réelles (nouvelle CNI, ancienne CNI, passeport) avant de publier. |
 
 ## Rappels pour David (rien à coder)
 
