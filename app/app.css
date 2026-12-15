@@ -242,3 +242,6 @@ a.bouton.secondaire { background: transparent; color: var(--accent); }
 .choix-fusion { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
 .choix-fusion b { min-width: 9em; }
 .vignette-fusion { width: 56px; height: auto; border-radius: 4px; vertical-align: middle; }
+/* bouton « Recharger les données » et heure du dernier chargement */
+.boutons.recharger { align-items: center; margin: 4px 0 12px; }
+.boutons.recharger .muted { font-size: .85em; flex: 1 1 200px; }

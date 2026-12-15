@@ -14,6 +14,7 @@ import * as Ch from './chartes.js';
 import * as ENT from './fichesent.js';
 import * as Tr from './trombi.js';
 import * as HO from './homeoffice.js';
+import * as Mo from './moteurs.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -139,6 +140,7 @@ VUES.aide = (c, { retour } = {}) => {
 };
 function afficher(nom, params = {}) {
   vueCourante = { nom, params };
+  saisieEnCours = false;
   document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('actif', b.dataset.vue === ONGLET[nom]));
   $('#menuMoi').classList.add('hidden');
   const main = $('#contenu');
@@ -163,8 +165,33 @@ $('#menuMoi').addEventListener('click', async e => {
   const a = e.target.closest('button') && e.target.closest('button').dataset.action;
   $('#menuMoi').classList.add('hidden');
   if (a === 'compte') afficher('reglages', { ancre: 'compte' });
-  if (a === 'actualiser') agir('Actualisation…', async () => { await base.recharger(); afficher(vueCourante.nom, vueCourante.params); message('Données à jour.'); });
+  if (a === 'actualiser') rechargerDonnees();
   if (a === 'quitter') { base = null; await Session.oublier(); location.hash = ''; location.reload(); }
+});
+
+// ---------- recharger les données (travail des collègues) ----------
+const heureCharge = () => base && base.chargeLe ? base.chargeLe.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '?';
+async function rechargerDonnees(silencieux = false) {
+  const ok = silencieux
+    ? await base.recharger().then(() => true, e => { console.warn('Rechargement automatique impossible', e); return false; })
+    : await agir('Rechargement des données…', async () => { await base.recharger(); return true; });
+  if (!ok) return;
+  afficher(vueCourante.nom, vueCourante.params);
+  message(silencieux ? `Données rechargées automatiquement (${heureCharge()}).` : 'Données à jour.');
+}
+/** Bouton « Recharger les données » avec l'heure du dernier chargement. */
+const boutonRecharger = () => h('div', { class: 'boutons serres recharger' },
+  h('button', { class: 'secondaire', onclick: () => rechargerDonnees() }, '⟳ Recharger les données'),
+  h('span', { class: 'muted' }, `Chargées à ${heureCharge()} : rechargez pour voir le travail des collègues.`));
+// Retour dans l'appli après quelques minutes : rechargement automatique, sauf pendant une saisie.
+const RECHARGE_AUTO_MS = 5 * 60e3, VUES_SAISIE = new Set(['saisie', 'ast', 'ceam', 'lot', 'imports', 'motDePasse', 'courrier', 'homeoffice', 'connexion', 'installation', 'creerVoyage']);
+let saisieEnCours = false;
+document.addEventListener('input', () => { saisieEnCours = true; }, true);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !base || !base.chargeLe || enDemo() || !vueCourante) return;
+  if (Date.now() - base.chargeLe < RECHARGE_AUTO_MS || saisieEnCours || VUES_SAISIE.has(vueCourante.nom)) return;
+  if (!$('#attente').classList.contains('hidden')) return;   // une action est en cours
+  rechargerDonnees(true);
 });
 
 // adresse du relais : réglage local, ou lien d'invitation …/app/#relais=<adresse>
@@ -409,6 +436,8 @@ VUES.tableau = c => {
   ap(c, h('div', { class: 'entete-logo' }, h('img', { class: 'logo-charte', 'data-taille': '256', src: Ch.logo(Ch.actuelle().id, 256), alt: 'Logo du collège' }),
       h('h1', {}, v.titre || `Voyage ${v.etablissement ? '— ' + v.etablissement : ''}`)),
     h('p', { class: 'muted' }, `${v.titre && v.etablissement ? v.etablissement + ' · ' : ''}Du ${fr(v.depart)} au ${fr(v.retour)}${jours > 0 ? ` · départ dans ${jours} jour(s)` : ''}${resp ? ` · responsable : ${resp.prenom} ${resp.nom}` : ''}`),
+    enDemo() ? null : boutonRecharger(),
+    (() => { const z = h('div'); rappelMoteurs(v, z); return z; })(),
     h('section', {}, h('div', { class: 'grands-boutons' },
       h('button', { onclick: () => { derniereRecherche = ''; afficher('voyageurs'); } }, 'Un élève m\'apporte des documents', h('small', {}, 'Taper quelques lettres de son nom, puis photographier dans son dossier')),
       h('button', { class: 'secondaire', onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce', h('small', {}, 'Le dossier est créé d\'après la pièce, la classe retrouvée dans les listes')),
@@ -2173,7 +2202,7 @@ let remise = null;   // identifiants d'un compte tout juste créé, montrés une
 VUES.reglages = (c, { ancre } = {}) => {
   if (ancre) setTimeout(() => { const s0 = document.getElementById(ancre); if (s0) s0.scrollIntoView({ block: 'start' }); }, 50);
   const v = base.voyage;
-  ap(c, h('h1', {}, 'Réglages'));
+  ap(c, h('h1', {}, 'Réglages'), enDemo() ? null : boutonRecharger());
   // voyage
   if (estAdmin()) {
     const f = formVoyage(v);
@@ -2225,7 +2254,7 @@ VUES.reglages = (c, { ancre } = {}) => {
   }
 
   // mon compte
-  ap(c, h('section', { id: 'compte' }, h('h2', {}, 'Mon compte'), h('p', {}, `Connecté : ${base.id}`), reglageApparence(), reglagePastille(),
+  ap(c, h('section', { id: 'compte' }, h('h2', {}, 'Mon compte'), h('p', {}, `Connecté : ${base.id}`), reglageApparence(), reglagePastille(), reglageMoteurs(),
     h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: () => afficher('motDePasse', {}) }, 'Changer mon mot de passe'),
       h('button', { class: 'secondaire', onclick: async () => { try { await navigator.clipboard.writeText(lienInvitation()); message('Lien copié.'); } catch { message(lienInvitation()); } } }, 'Copier le lien de l\'appli (avec le relais)'))));
 
@@ -2356,6 +2385,40 @@ function reglagePastille() {
       k.photo ? h('button', { class: 'secondaire', onclick: () => { delete k.photo; sauver('Photo retirée.'); } }, 'Revenir aux initiales') : null),
     h('p', { class: 'hint' }, 'La photo est recadrée et réduite (quelques Ko), puis chiffrée avec les autres données.'));
 }
+/** Moteurs de lecture (≈ 32 Mo) gardés sur cet appareil, ou retéléchargés à chaque ouverture (par défaut). */
+function reglageMoteurs() {
+  const zone = h('div', {}, h('label', {}, 'Moteurs de lecture des pièces'), h('p', { class: 'muted' }, 'Vérification…'));
+  const remplir = async () => {
+    const e = await Mo.etat();
+    if (!e) return zone.replaceChildren(h('label', {}, 'Moteurs de lecture des pièces'),
+      h('p', { class: 'hint' }, 'Cet appareil ou ce mode de navigation (navigation privée) ne permet pas de garder les moteurs : ils sont téléchargés à chaque ouverture de l\'appli (≈ 32 Mo).'));
+    const caseG = h('input', { type: 'checkbox', checked: e.garde });
+    caseG.addEventListener('change', async () => {
+      if (caseG.checked) { if (await agir('Téléchargement des moteurs de lecture (≈ 32 Mo)…', () => Mo.garder())) message('Moteurs gardés sur cet appareil.'); }
+      else if (await agir('Suppression…', () => Mo.oublier())) message('Moteurs supprimés de cet appareil.');
+      remplir();
+    });
+    zone.replaceChildren(h('label', {}, 'Moteurs de lecture des pièces'),
+      h('label', { class: 'case' }, caseG, 'Garder les moteurs de lecture sur cet appareil (32 Mo)'),
+      h('p', { class: 'hint' }, e.garde
+        ? `Gardés sur cet appareil : ${Mo.mo(e.taille)}${e.complet ? '' : ` (${e.fichiers}/${e.total} fichiers, le reste arrivera à la prochaine lecture)`}. Ils ne sont retéléchargés que lorsqu'une version de l'appli les change. Aucune donnée d'élève n'y figure.`
+        : 'Sans ce réglage, les moteurs (≈ 32 Mo) sont téléchargés à chaque ouverture de l\'appli. Avec, la lecture démarre bien plus vite. À supprimer à la fin du voyage.'),
+      e.garde || e.taille ? h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: async () => {
+        if (await agir('Suppression…', () => Mo.oublier())) message('Moteurs supprimés de cet appareil.'); remplir();
+      } }, 'Supprimer les moteurs de cet appareil')) : null);
+  };
+  remplir();
+  return zone;
+}
+/** Après le voyage : rappel de supprimer les moteurs gardés sur l'appareil (bandeau ajouté au tableau de bord). */
+function rappelMoteurs(v, zone) {
+  if (!v.retour || new Date() <= new Date(v.retour + 'T23:59')) return;
+  Mo.etat().then(e => {
+    if (!e || !(e.garde || e.taille)) return;
+    zone.replaceChildren(h('div', { class: 'bandeau orange' }, `Le voyage est terminé : les moteurs de lecture (${Mo.mo(e.taille)}) sont encore gardés sur cet appareil. `,
+      h('button', { class: 'petit', onclick: async () => { if (await agir('Suppression…', () => Mo.oublier())) { message('Moteurs supprimés de cet appareil.'); zone.replaceChildren(); } } }, 'Les supprimer')));
+  });
+}
 function motDePasseProvisoire() {
   const A = 'abcdefghjkmnpqrstuvwxyz23456789';
   const t = crypto.getRandomValues(new Uint8Array(15));
@@ -2368,4 +2431,5 @@ let derniereActivite = Date.now();
 setInterval(() => { if (base && Date.now() - derniereActivite > 30 * 60 * 1000) { base = null; location.reload(); } }, 60000);
 
 { const loc = Ch.derniereLocale(); Ch.appliquer(loc && loc.id, loc && loc.mode); }
+Mo.installer();
 afficher('connexion');

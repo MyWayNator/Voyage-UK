@@ -71,6 +71,7 @@ export class Base {
   }
 
   async charger(fichiers) {
+    this.chargeLe = new Date();   // affiché à côté du bouton « Recharger les données »
     this.personnes = new Map();
     this.annuaire = { eleves: [] };
     this.photos = {};
