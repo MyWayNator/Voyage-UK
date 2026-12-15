@@ -39,6 +39,7 @@ export const ECRANS = {
     'Une ligne par voyageur, avec tout ce qui a été retenu : comparez-la au dossier papier, puis touchez « Vérifié ».',
     'Tout prof peut vérifier, même un dossier déjà vérifié : la dernière vérification est retenue, leur nombre est affiché.',
     'Un dossier modifié depuis sa dernière vérification repasse « à revérifier ».',
+    'Case « Expire » : date d\'expiration puis date de délivrance de la pièce (« dél. ? » et ⚠️ si elle n\'est pas saisie).',
     '⚠️ signale un manque ou un point à vérifier : survolez-le pour le détail. Sur ordinateur, le tableau prend toute la largeur ; le PDF est en A4 paysage.',
     'Les deux PDF (tableau récapitulatif, fiches de contrôle) suivent la sélection et l\'ordre affichés.'],
     piege: 'Écran pensé pour un ordinateur : sur téléphone, le tableau défile de côté.' },
@@ -50,10 +51,12 @@ export const ECRANS = {
   saisie: { titre: 'Pièce d\'identité', lignes: [
     'Recopiez exactement ce qui est écrit sur la pièce : majuscules, accents, tirets, virgules entre les prénoms.',
     'Dates en chiffres : jj/mm/aaaa (les barres se placent toutes seules).',
-    'Date de délivrance : lue quand la pièce l\'imprime (passeport, carte), sinon à saisir ; pour la pièce d\'un parent, elle est comparée à la partie 5 de l\'AST.'],
+    'Date de délivrance : lue quand la pièce l\'imprime (passeport, carte), sinon à saisir ; pour la pièce d\'un parent, elle est comparée à la partie 5 de l\'AST.',
+    'Nom d\'usage (« ép. DURAND ») : lu s\'il est imprimé, toujours à vérifier ; laissez la case vide s\'il n\'y en a pas. Il sert à retrouver le parent signataire et à décider si le livret de famille est exigé ; le formulaire Home Office et les listes gardent le nom de naissance.'],
     piege: 'Si une autre pièce est déjà retenue, l\'appli vous demandera laquelle garder.' },
   ast: { titre: 'Autorisation de sortie (AST)', lignes: [
     'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies. Dans les deux cas, sous chaque case à remplir, l\'extrait de la photo correspondant (nom, prénoms, nom d\'usage, case Père/Mère, téléphone, courriel, dates, signature) permet de comparer d\'un coup d\'œil.',
+    'Case « Nom d\'usage » du parent (souvent le nom d\'épouse) : le signataire est retrouvé par son nom ou son nom d\'usage. Le livret de famille n\'est exigé que si le nom de l\'enfant ne se retrouve dans aucun nom du parent (une partie d\'un nom composé suffit).',
     'Partie 5 de l\'AST (pièce du parent jointe) : cochez le type de pièce et saisissez la date de délivrance ; elle est comparée à la date de délivrance de la pièce du parent reçue, pour vérifier que c\'est la même.',
     'Vérifiez sur l\'image la date « valable jusqu\'au », la case cochée (père, mère…) et la signature, puis cochez « signée ».'],
     piege: 'Le signataire doit être le parent dont la pièce est jointe ; si son nom diffère de celui de l\'enfant, le livret de famille sera demandé.' },
@@ -108,12 +111,13 @@ export function queFaire(item, p) {
       if (/signataire de l'AST est/.test(t)) return 'Les pièces reçues ne sont pas celles du parent qui a signé l\'AST : demandez la pièce du signataire, ou vérifiez le nom du signataire saisi sur l\'AST.';
       if (/fournir/.test(t)) return 'Il faut la copie de la pièce d\'identité du parent qui a signé l\'AST. Photographiez-la depuis ce dossier : l\'appli la range dans « père » ou « mère » d\'après la carte.';
       if (/plus de 5 ans|étrangère/.test(t)) return 'Cette pièce n\'est pas acceptée pour l\'AST : il faut une pièce valable (française : périmée depuis moins de 5 ans au plus).';
+      if (/absent de la pièce/.test(t)) return 'Le nom écrit sur l\'AST (souvent un nom d\'épouse) n\'est pas imprimé sur la pièce reçue : vérifiez que c\'est la même personne (prénom, date de naissance). Si la pièce imprime un nom d\'usage, saisissez-le dans « Corriger » la pièce.';
       if (/pas la même pièce/.test(t)) return 'La date de délivrance (ou le type de pièce) inscrite par le parent dans la partie 5 de l\'AST ne correspond pas à la pièce reçue : demandez la pièce indiquée sur l\'AST, ou vérifiez la date saisie des deux côtés.';
       if (/délivrance/.test(t)) return 'Saisissez la date de délivrance : celle de la partie 5 de l\'AST (écran AST) et celle de la pièce reçue (« Corriger » la pièce), pour vérifier qu\'il s\'agit de la même pièce.';
       if (/moins de 5 ans/.test(t)) return 'Accepté par le Cerfa pour une pièce française périmée depuis moins de 5 ans. Rien à faire, mais restez attentif.';
       return 'Vérifiez que la pièce retenue est bien celle du parent qui a signé l\'AST.';
     case 'livret':
-      return 'Le parent signataire ne porte pas exactement le nom de l\'enfant : demandez la copie du livret de famille où figurent les deux, puis « Livret reçu » et cochez la filiation.';
+      return 'Le nom de l\'enfant ne se retrouve dans aucun nom du parent signataire (nom de naissance, nom d\'usage, parties d\'un nom composé) : demandez la copie du livret de famille où figurent les deux, puis « Livret reçu » et cochez la filiation. Si le parent a un nom d\'usage qui est celui de l\'enfant, saisissez-le (pièce ou AST) : le livret ne sera plus exigé.';
     case 'ceam':
       if (/fournir/.test(t)) return 'Demandez la carte européenne d\'assurance maladie (ou un certificat provisoire), puis photographiez-la depuis ce dossier.';
       if (/avant le retour/.test(t)) return 'La carte expire avant le retour : la famille doit en demander une nouvelle (en ligne, sur le site de l\'Assurance maladie).';

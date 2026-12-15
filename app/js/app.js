@@ -3,7 +3,7 @@ import { Base, VOYAGE_DEFAUT } from './base.js';
 import * as C from './coffre.js';
 import * as L from './lecture.js';
 import * as P from './pronote.js';
-import { bilan, cle, fr, premierPrenom, pire, TYPES_PIECE, PARENTS, LIBELLE_PARENT, signataire, empreinteDossier, etatVerification } from './regles.js';
+import { bilan, cle, fr, premierPrenom, pire, TYPES_PIECE, PARENTS, LIBELLE_PARENT, signataire, empreinteDossier, etatVerification, nomsPiece, nomsSignataire, sansPrefixeUsage } from './regles.js';
 import * as Pi from './pieces.js';
 import { SORTES } from './pieces.js';
 import * as K from './courrier.js';
@@ -1303,7 +1303,7 @@ let ordreVerif = 'classe', filtreVerif = { classe: '', vue: 'tous' };
  * un signe d'attention seul, le texte dans « info ».
  */
 const CASES_CONTROLE = [['nom', 'Nom, prénoms (pièce)'], ['classe', 'Classe'], ['naissance', 'Né(e) le'], ['piece', 'Pièce'], ['numero', 'N° de la pièce'],
-  ['expire', 'Expire'], ['ast', 'AST : signataire, fin'], ['parent', 'Parent signataire'], ['livret', 'Livret'], ['ceam', 'CEAM'], ['docs', 'Autres']];
+  ['expire', 'Expire, délivrée'], ['ast', 'AST : signataire, fin'], ['parent', 'Parent signataire'], ['livret', 'Livret'], ['ceam', 'CEAM'], ['docs', 'Autres']];
 function ligneControle(p) {
   const v = base.voyage, b = bilan(p, v), id = p.identite, a = p.ast, sg = signataire(p);
   const item = k => b.items.find(i => i.cle === k);
@@ -1318,9 +1318,14 @@ function ligneControle(p) {
     naissance: { l1: fr(id ? id.naissance : p.naissance) },
     piece: id ? { l1: TYPE_COURT[id.format] || (id.piece === 'P' ? 'Passeport' : 'CNI'), l2: id.nationalite && id.nationalite !== 'FRA' ? id.nationalite : '' } : manque('identite'),
     numero: id ? { l1: id.numero || '?', mono: true } : vide,
-    expire: id ? { l1: fr(id.expiration), alerte: alerteDe('identite'), info: alerteDe('identite') ? infoDe('identite') : '' } : vide,
+    expire: id ? (() => {
+      // 2e ligne : date de délivrance (comme pour le parent) ; ⚠️ si elle n'est pas saisie
+      const sansDeliv = !id.delivrance, alerte = alerteDe('identite') || (sansDeliv ? 'orange' : null);
+      const info = [alerteDe('identite') ? infoDe('identite') : '', sansDeliv ? 'Date de délivrance de la pièce non saisie (« Corriger » la pièce)' : ''].filter(Boolean).join(' ; ');
+      return { l1: fr(id.expiration), l2: sansDeliv ? 'dél. ?' : `dél. ${fr(id.delivrance)}`, alerte, info };
+    })() : vide,
     ast: !eleve ? vide : a ? { l1: `${a.signataireNom || '?'} ${premierPrenom(a.signatairePrenoms)}`, l2: `fin ${fr(a.finValidite)}${a.signee ? '' : ' · NON SIGNÉE'}${a.pieceDelivrance ? ` · dél. ${fr(a.pieceDelivrance)}` : ''}`, alerte: alerteDe('ast'), info: alerteDe('ast') ? infoDe('ast') : '' } : manque('ast'),
-    parent: !eleve ? vide : sg ? { l1: `${sg.piece.nom} ${premierPrenom(sg.piece.prenoms)} (${LIBELLE_PARENT[sg.type]})`, l2: `exp. ${fr(sg.piece.expiration)}${sg.piece.delivrance ? ` · dél. ${fr(sg.piece.delivrance)}` : ''}`, alerte: alerteDe('parent'), info: alerteDe('parent') ? infoDe('parent') : '' } : manque('parent'),
+    parent: !eleve ? vide : sg ? { l1: `${sg.piece.nom}${sg.piece.nomUsage ? ' ' + sg.piece.nomUsage : ''} ${premierPrenom(sg.piece.prenoms)} (${LIBELLE_PARENT[sg.type]})`, l2: `exp. ${fr(sg.piece.expiration)}${sg.piece.delivrance ? ` · dél. ${fr(sg.piece.delivrance)}` : ''}`, alerte: alerteDe('parent'), info: alerteDe('parent') ? infoDe('parent') : '' } : manque('parent'),
     livret: !eleve ? vide : item('livret') ? (p.livret && !alerteDe('livret') ? { l1: 'oui' } : { l1: p.livret ? 'reçu' : '', alerte: alerteDe('livret') || 'orange', info: infoDe('livret') }) : p.livret ? { l1: 'oui' } : vide,
     ceam: v.ceamExigee === false && !p.ceam ? vide : p.ceam ? { l1: fr(p.ceam.expiration), alerte: alerteDe('ceam'), info: alerteDe('ceam') ? infoDe('ceam') : '' } : manque('ceam'),
     docs: docsDemandes.length ? (() => { const n = docsDemandes.filter(d => (p.docs || {})[d.id]).length; return { l1: `${n}/${docsDemandes.length}`, alerte: n < docsDemandes.length ? 'orange' : null, info: n < docsDemandes.length ? 'Manque : ' + docsDemandes.filter(d => !(p.docs || {})[d.id]).map(d => d.nom).join(', ') : '' }; })() : vide
@@ -1341,19 +1346,19 @@ function ficheControle(p) {
   const etatDe = k => (b.items.find(i => i.cle === k) || {}).etat;
   const blocs = [];
   blocs.push({ titre: 'Pièce d\'identité retenue (celle du voyage)', etat: etatDe('identite'), lignes: id
-    ? [['Type', TYPES_PIECE[id.format] || (id.piece === 'P' ? 'Passeport' : 'Carte d\'identité')], ['Nom', id.nom], ['Prénoms', id.prenoms], ['Né(e) le', fr(id.naissance)], ['Sexe', id.sexe], ['Nationalité', id.nationalite], ['N° du document', id.numero], ['Expire le', fr(id.expiration)]]
+    ? [['Type', TYPES_PIECE[id.format] || (id.piece === 'P' ? 'Passeport' : 'Carte d\'identité')], ['Nom', id.nom], ['Prénoms', id.prenoms], ['Né(e) le', fr(id.naissance)], ['Sexe', id.sexe], ['Nationalité', id.nationalite], ['N° du document', id.numero], ['Délivrée le', id.delivrance ? fr(id.delivrance) : 'non saisie'], ['Expire le', fr(id.expiration)]]
     : [['', 'aucune pièce retenue']] });
   const autresId = Pi.autres(p, 'identite');
   if (autresId.length) blocs.push({ titre: 'Autres pièces d\'identité reçues (non retenues)', lignes: autresId.map(x => [x.invalide ? 'invalidée' : 'gardée', resume('identite', x)]) });
   if (p.statut === 'eleve') {
     blocs.push({ titre: 'Autorisation de sortie du territoire (AST)', etat: etatDe('ast'), lignes: a
-      ? [['Enfant', `${a.enfantNom || ''} ${a.enfantPrenoms || ''}`], ['Signataire', `${a.signataireNom || ''} ${a.signatairePrenoms || ''}${a.qualite ? ' (' + a.qualite + ')' : ''}`], ['Valable jusqu\'au', fr(a.finValidite)], ['Signée', a.signee ? 'oui' : 'NON'], ['Pièce jointe (partie 5)', [{ cni: 'carte d\'identité', passeport: 'passeport', autre: 'autre' }[a.pieceType], a.pieceDelivrance ? 'délivrée le ' + fr(a.pieceDelivrance) : ''].filter(Boolean).join(', ') || '—'], ['Contact', [a.telephone, a.courriel].filter(Boolean).join(' · ')]]
+      ? [['Enfant', `${a.enfantNom || ''} ${a.enfantPrenoms || ''}`], ['Signataire', `${a.signataireNom || ''}${a.signataireNomUsage ? ' (usage : ' + a.signataireNomUsage + ')' : ''} ${a.signatairePrenoms || ''}${a.qualite ? ' (' + a.qualite + ')' : ''}`], ['Valable jusqu\'au', fr(a.finValidite)], ['Signée', a.signee ? 'oui' : 'NON'], ['Pièce jointe (partie 5)', [{ cni: 'carte d\'identité', passeport: 'passeport', autre: 'autre' }[a.pieceType], a.pieceDelivrance ? 'délivrée le ' + fr(a.pieceDelivrance) : ''].filter(Boolean).join(', ') || '—'], ['Contact', [a.telephone, a.courriel].filter(Boolean).join(' · ')]]
       : [['', 'non reçue']] });
     for (const t of PARENTS) {
       const x = p[t]; if (!x && t === 'tuteur') continue;
       const sg = signataire(p);
       blocs.push({ titre: `Pièce ${t === 'pere' ? 'du père' : t === 'mere' ? 'de la mère' : 'de l\'autre responsable'}${sg && sg.type === t && a ? ' — signataire de l\'AST' : ''}`, etat: sg && sg.type === t ? etatDe('parent') : null,
-        lignes: x ? [['Nom', `${x.nom} ${x.prenoms || ''}`], ['Pièce', `${TYPES_PIECE[x.format] || 'pièce'} n° ${x.numero || '?'}`], ['Délivrée le', fr(x.delivrance)], ['Expire le', fr(x.expiration)]] : [['', 'non reçue']] });
+        lignes: x ? [['Nom', `${x.nom} ${x.prenoms || ''}`], ...(x.nomUsage ? [['Nom d\'usage', x.nomUsage]] : []), ['Pièce', `${TYPES_PIECE[x.format] || 'pièce'} n° ${x.numero || '?'}`], ['Délivrée le', fr(x.delivrance)], ['Expire le', fr(x.expiration)]] : [['', 'non reçue']] });
     }
     if (b.items.some(i => i.cle === 'livret') || p.livret) blocs.push({ titre: 'Livret de famille', etat: etatDe('livret'), lignes: [['Reçu', p.livret ? 'oui' : 'non'], ['Filiation vérifiée', p.livret && p.livret.deuxNoms ? 'oui' : 'non']] });
   } else if (b.items.some(i => i.cle === 'eta')) blocs.push({ titre: 'ETA', etat: etatDe('eta'), lignes: [['Obtenue', p.eta && p.eta.obtenue ? 'oui' : 'non'], ['Pour la pièce n°', p.eta ? p.eta.numeroPiece : '']] });
@@ -1437,7 +1442,7 @@ function formVoyage(v) {
 }
 
 const CHAMPS_ID = [
-  ['nom', 'Nom'], ['prenoms', 'Prénoms (tels qu\'écrits sur la pièce)'], ['sexe', 'Sexe (F/M)'], ['naissance', 'Date de naissance', 'date'],
+  ['nom', 'Nom'], ['nomUsage', 'Nom d\'usage (s\'il est imprimé, ex. ép. DURAND)'], ['prenoms', 'Prénoms (tels qu\'écrits sur la pièce)'], ['sexe', 'Sexe (F/M)'], ['naissance', 'Date de naissance', 'date'],
   ['nationalite', 'Nationalité (code à 3 lettres, ex. FRA)'], ['emetteur', 'Pays émetteur (FRA…)'], ['numero', 'N° du document'],
   ['expiration', 'Date d\'expiration', 'date'], ['delivrance', 'Date de délivrance', 'date']
 ];
@@ -1453,7 +1458,7 @@ function formIdentite(lu) {
       : { valeur: '', etat: null });
     const i = type === 'date' ? champDate(f.valeur) : h('input', { type: 'text', value: f.valeur || '' });
     if (k === 'sexe' || k === 'nationalite' || k === 'emetteur') i.addEventListener('input', () => { i.value = i.value.toUpperCase(); });
-    const vide = k === 'delivrance' ? 'orange' : 'rouge';   // facultative, mais utile pour comparer à l'AST
+    const vide = k === 'delivrance' ? 'orange' : k === 'nomUsage' ? 'gris' : 'rouge';   // délivrance facultative mais utile pour l'AST ; nom d'usage seulement s'il existe
     const point = pt(f.etat || (f.valeur ? 'vert' : vide));
     i.addEventListener('input', () => { point.className = 'pt ' + (i.value.trim() ? 'vert' : vide); point.title = 'corrigé à la main'; i.dataset.modifie = '1'; });
     entrees[k] = i;
@@ -1467,7 +1472,7 @@ function formIdentite(lu) {
       const out = { format: format.value, piece: piece.value, etats: {}, lecture: {} };
       for (const [k, i] of Object.entries(entrees)) {
         out[k] = i.value.trim();
-        out.etats[k] = out[k] ? 'vert' : (k === 'delivrance' ? 'vert' : 'rouge');
+        out.etats[k] = out[k] ? 'vert' : (k === 'delivrance' || k === 'nomUsage' ? 'vert' : 'rouge');
         out.lecture[k] = i.dataset.modifie ? 'saisi' : ((champs[k] || {}).etat || 'saisi');
       }
       if (!out.nom || !out.naissance) throw new Error('Le nom et la date de naissance sont obligatoires.');
@@ -1582,7 +1587,7 @@ VUES.fiche = (c, { id, brouillon }) => {
     // livret
     const deuxNoms = h('input', { type: 'checkbox', checked: p.livret && p.livret.deuxNoms });
     ap(c, h('section', {}, h('h2', {}, 'Livret de famille'),
-      h('p', { class: 'hint' }, 'Exigé quand le parent signataire ne porte pas exactement le nom de l\'enfant (nom composé et nom d\'usage compris).'),
+      h('p', { class: 'hint' }, 'Exigé seulement quand le nom de l\'enfant ne se retrouve dans aucun nom du parent signataire : ni son nom de naissance, ni son nom d\'usage (pièce ou AST), ni une partie d\'un nom composé.'),
       p.livret ? h('p', {}, `Reçu, validé par ${p.livret.validePar} le ${fr(p.livret.valideLe.slice(0, 10))}`) : h('p', { class: 'muted' }, 'Non reçu.'),
       h('label', { class: 'case' }, deuxNoms, 'Le livret montre la filiation : le nom de l\'enfant et celui du parent signataire y figurent'),
       h('div', { class: 'boutons serres' },
@@ -1803,7 +1808,7 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null, extraits = null 
   const enfant = p.identite || {}, par = (sgAst && sgAst.piece) || p.mere || p.pere || p.tuteur || {};
   const lu = lecture && lecture.imprimee ? lecture.champs : null;
   // l'AST lue est comparée à la pièce du parent dont le nom correspond (père, mère ou autre responsable)
-  const parLu = lu ? (PARENTS.map(t => p[t]).find(x => x && cle(x.nom) === cle(lu.signataireNom)) || par) : par;
+  const parLu = lu ? (PARENTS.map(t => p[t]).find(x => x && nomsPiece(x).some(n => cle(n) === cle(lu.signataireNom) || cle(n) === cle(sansPrefixeUsage(lu.signataireNomUsage)))) || par) : par;
   const cmp = lu ? D.comparerAst(lu, p.identite, parLu.nom ? parLu : null) : { etats: {}, notes: {} };
   // valeur proposée : correction > lecture de l'AST imprimée > pièces du dossier
   const a = corriger ? p.ast : {};
@@ -1820,7 +1825,8 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null, extraits = null 
   const extrait = (...cles) => cles.map(k => copieCanvas(ex[k])).filter(Boolean);
   const eN = champ('Nom de l\'enfant', 'enfantNom', enfant.nom || p.nom), eP = champ('Prénoms de l\'enfant', 'enfantPrenoms', enfant.prenoms || p.prenom);
   const sN = champ('Nom du parent signataire', 'signataireNom', par.nom), sP = champ('Prénoms du parent signataire', 'signatairePrenoms', par.prenoms);
-  sN.bloc.lastChild.append(...extrait('signataireNomUsage'));   // case « Nom d'usage » juste en dessous sur le formulaire
+  // case « Nom d'usage » (ex. nom d'épouse), juste sous le nom sur le Cerfa ; proposée d'après la pièce du parent si elle l'imprime
+  const sNU = champ('Nom d\'usage du parent (s\'il est rempli)', 'signataireNomUsage', sansPrefixeUsage(par.nomUsage) || '');
   const qual = h('select', {}, ['', 'mère', 'père', 'tuteur ou tutrice', 'autre titulaire de l\'autorité parentale'].map(q => h('option', { value: q, selected: (a.qualite || qualiteProposee) === q }, q || '—')));
   const tel = champ('Téléphone du parent (contact d\'urgence)', 'telephone', '', { type: 'tel' }), mail = champ('Courriel du parent', 'courriel', '', { type: 'email' });
   const fin = champDate(a.finValidite || (lu && lu.finValidite));
@@ -1838,8 +1844,8 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null, extraits = null 
     : null;
   ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier')),
     h('h1', {}, `${corriger ? 'Corriger l\'AST' : p.ast ? 'Nouvelle AST (refaite)' : 'AST'} — ${p.nom} ${p.prenom}`), blocImages(images),
-    h('section', {}, bandeau, h('p', { class: 'hint' }, 'Formulaire Cerfa 15646. Le nom du signataire doit être celui de la pièce du parent jointe ; si les noms de l\'enfant et du parent diffèrent, le livret de famille est exigé.'),
-      h('div', { class: extraits ? 'ast-extraits' : 'grille' }, eN.bloc, eP.bloc, sN.bloc, sP.bloc,
+    h('section', {}, bandeau, h('p', { class: 'hint' }, 'Formulaire Cerfa 15646. Le signataire est retrouvé parmi les pièces des parents par son nom ou son nom d\'usage. Le livret de famille n\'est exigé que si le nom de l\'enfant ne se retrouve dans aucun nom du parent (naissance ou usage, sur sa pièce ou sur l\'AST ; une partie d\'un nom composé suffit).'),
+      h('div', { class: extraits ? 'ast-extraits' : 'grille' }, eN.bloc, eP.bloc, sN.bloc, sNU.bloc, sP.bloc,
         h('div', {}, h('label', {}, 'Qualité du signataire (case cochée)'), qual, qualiteProposee && !a.qualite ? h('div', { class: 'note' }, 'proposée d\'après la pièce du parent : vérifiez la case cochée') : null, ...extrait('qualite')),
         tel.bloc, mail.bloc,
         h('div', {}, h('label', {}, 'Sortie autorisée jusqu\'au'), fin, ...extrait('finValidite')), h('div', {}, h('label', {}, 'Date de signature'), dsig, ...extrait('dateSignature'))),
@@ -1849,7 +1855,7 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null, extraits = null 
         h('div', {}, h('label', {}, 'Type de document (case cochée)'), pType, ...extrait('pieceType')),
         h('div', {}, h('label', {}, 'Délivré(e) le'), pDeliv, h('div', { class: 'note' }, notePiece), ...extrait('pieceDelivrance'))),
       h('div', { class: 'boutons' }, h('button', { onclick: async () => {
-        const val = { enfantNom: eN.entree.value.trim(), enfantPrenoms: eP.entree.value.trim(), signataireNom: sN.entree.value.trim(),
+        const val = { enfantNom: eN.entree.value.trim(), enfantPrenoms: eP.entree.value.trim(), signataireNom: sN.entree.value.trim(), signataireNomUsage: sNU.entree.value.trim(),
           signatairePrenoms: sP.entree.value.trim(), qualite: qual.value, telephone: tel.entree.value.trim(), courriel: mail.entree.value.trim(),
           finValidite: fin.value, dateSignature: dsig.value, signee: signee.checked, pieceType: pType.value, pieceDelivrance: pDeliv.value, ...(lu ? { lue: lecture.imprimee ? 'imprimée' : 'manuscrite' } : {}) };
         if (val.dateSignature && val.finValidite) {
@@ -2031,8 +2037,10 @@ function carte(piece, zone, eleveFixe) {
   let motifParent = null;
   if (!valeur && lu && estAdulteNe(lu.champs.naissance.valeur)) {
     const n = cle(lu.champs.nom.valeur), eleves = voyageurs().filter(p => p.statut === 'eleve');
-    const parAst = eleves.filter(p => [p.ast, ...Pi.autres(p, 'ast')].some(a => a && cle(a.signataireNom) === n));
-    const parNomFamille = eleves.filter(p => cle(p.nom) === n || (p.identite && cle(p.identite.nom) === n));
+    // noms de l'adulte : naissance et usage (« ép. … ») s'il est imprimé
+    const noms = nomsPiece({ nom: lu.champs.nom.valeur, nomUsage: (lu.champs.nomUsage || {}).valeur }).map(cle);
+    const parAst = eleves.filter(p => [p.ast, ...Pi.autres(p, 'ast')].some(a => a && nomsSignataire(a).some(x => noms.includes(cle(x)))));
+    const parNomFamille = eleves.filter(p => noms.includes(cle(p.nom)) || (p.identite && noms.includes(cle(p.identite.nom))));
     if (parAst.length === 1) { valeur = parAst[0].id; motifParent = `Pièce d'un adulte : ${lu.champs.nom.valeur} est le signataire de l'AST de ${nomComplet(parAst[0])}. Proposée comme pièce de son parent.`; }
     else if (parNomFamille.length === 1) { valeur = parNomFamille[0].id; motifParent = `Pièce d'un adulte, même nom que ${nomComplet(parNomFamille[0])} : proposée comme pièce de son parent. Vérifiez.`; }
     else if (parNomFamille.length > 1) motifParent = `Pièce d'un adulte. Élèves du même nom : ${parNomFamille.map(nomComplet).join(', ')}. Choisissez l'enfant concerné.`;

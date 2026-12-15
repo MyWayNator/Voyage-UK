@@ -179,6 +179,33 @@
     return null;
   }
 
+  // ---------- nom d'usage ----------
+  const LIBELLE_USAGE = /NOM\s*D.?\s*USAGE|USUAL\s*NAME|ALTERNATIVE\s*NAME/i;
+  const PREFIXE_USAGE = /^(?:[ÉE]P(?:OUSE|SE)?|VVE|VEUVE)\.?\s+(?=\p{L})/iu;
+  const AUTRE_LIBELLE = /^(PR[ÉE]NOM|GIVEN|SEXE|SEX|N[ÉE]\(?E?\)?\s|DATE|LIEU|NATIONALIT|TAILLE|SIGNATURE|DOMICILE|ADRESSE)/i;
+  /**
+   * Nom d'usage imprimé (« Nom d'usage : ép. DURAND », « ép. DURAND » sous le nom des anciennes CNI).
+   * Non contrôlable par la MRZ : toujours à vérifier. Gardé tel qu'imprimé (préfixe « ép. » compris).
+   */
+  function nomUsagePiece(lignes, nomMrz) {
+    const propre = t => String(t || '').replace(/^[\s:\/,.-]+|[\s:\/,]+$/g, '').trim();
+    const valable = t => t && /\p{L}{2}/u.test(t) && !LIBELLE_USAGE.test(t) && !AUTRE_LIBELLE.test(t) && cle(t.replace(PREFIXE_USAGE, '')) !== cle(nomMrz || '');
+    for (let i = 0; i < lignes.length; i++) {
+      const t = lignes[i].texte, m = t.match(LIBELLE_USAGE);
+      if (!m) continue;
+      // reste de la ligne après le libellé (et son équivalent anglais éventuel)
+      let v = propre(t.slice(m.index + m[0].length).replace(LIBELLE_USAGE, '').replace(/^\s*\(\d+\)/, ''));
+      if (valable(v)) return { texte: v, ligne: lignes[i] };
+      const suivante = lignes[i + 1];
+      if (suivante) { v = propre(suivante.texte); if (valable(v)) return { texte: v, ligne: suivante }; }
+    }
+    for (const l of lignes) {
+      const v = propre(l.texte);
+      if (PREFIXE_USAGE.test(v) && valable(v)) return { texte: v, ligne: l };
+    }
+    return null;
+  }
+
   // ---------- rapprochement ----------
   /**
    * mrz : résultat de FastMRZ (type, valide, controles, champs)
@@ -226,6 +253,10 @@
     }
     F.prenoms.ligne = p ? p.ligne : null;
     stats.accents = ACCENTUEES.test((F.nom.valeur || '') + (F.prenoms.valeur || ''));
+
+    // Nom d'usage (épouse, veuve…) : imprimé seulement
+    const u = nomUsagePiece(lignes, c.nom);
+    if (u) { champ('nomUsage', u.texte, 'orange', 'Imprimé', 'Lu dans l\'imprimé, non contrôlé par la MRZ : à vérifier sur la pièce'); F.nomUsage.ligne = u.ligne; stats.nomUsage = 'lu'; }
 
     // Champs MRZ purs
     champ('sexe', c.sexe, 'vert', 'MRZ');
@@ -293,7 +324,7 @@
     return { etat: 'vert', texte: 'Valable pendant tout le voyage' };
   }
 
-  const api = { rapprocher, validite, datesDe, cle, reseparer };
+  const api = { rapprocher, validite, datesDe, cle, reseparer, nomUsagePiece };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else racine.Rapprochement = api;
 })(typeof window !== 'undefined' ? window : globalThis);

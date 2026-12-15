@@ -58,6 +58,36 @@ const autresPieces = (p, type) => [...((p.autres || {})[type] || [])].filter(x =
 // pièces des responsables légaux gardées dans le dossier de l'élève
 export const PARENTS = ['pere', 'mere', 'tuteur'];
 export const LIBELLE_PARENT = { pere: 'père', mere: 'mère', tuteur: 'autre responsable' };
+// ---------- noms de naissance et noms d'usage ----------
+const PREFIXE_USAGE = /^(?:[ÉE]P(?:OUSE|SE)?|VVE|VEUVE)\.?\s+/i;
+/** Nom d'usage sans son préfixe (« ép. DURAND » → « DURAND »). */
+export const sansPrefixeUsage = n => String(n || '').trim().replace(PREFIXE_USAGE, '');
+/** Noms d'une pièce (naissance, usage) ou du signataire d'une AST (cases « Nom » et « Nom d'usage »), sans doublon. */
+export const nomsPiece = x => x ? [x.nom, sansPrefixeUsage(x.nomUsage)].filter(n => cle(n)) : [];
+export const nomsSignataire = a => a ? [a.signataireNom, sansPrefixeUsage(a.signataireNomUsage)].filter(n => cle(n)) : [];
+const memeNom = (l1, l2) => l1.some(x => l2.some(y => cle(x) === cle(y)));
+// particules qui ne suffisent pas à rapprocher deux noms (LE GALL / LE ROUX)
+const PARTICULES = new Set(['LE', 'LA', 'LES', 'DE', 'DU', 'DES', 'D', 'L', 'DA', 'DI', 'DO', 'DOS', 'DAS', 'DEL', 'DELLA', 'VAN', 'VON', 'DER', 'DEN', 'TEN', 'TER', 'MC', 'MAC', 'O', 'EL', 'AL', 'BEN', 'Y', 'E']);
+/** Parties d'un nom : le nom entier, chaque partie entre tirets, et chaque mot qui n'est pas une particule. */
+function partiesNom(n) {
+  const t = String(n || '').trim();
+  const out = new Set([cle(t)]);
+  for (const morceau of t.split(/\s*-\s*|\s*\/\s*/)) {
+    out.add(cle(morceau));
+    for (const mot of morceau.split(/[\s'’]+/)) { const k = cle(mot); if (k.length > 1 && !PARTICULES.has(k)) out.add(k); }
+  }
+  out.delete('');
+  return out;
+}
+/**
+ * Le nom de l'enfant se retrouve-t-il dans l'un des noms du parent (naissance ou usage) ?
+ * Oui si un nom est le même, ou si une partie d'un nom composé est commune (décision du 15/12/2026).
+ */
+export function nomCommun(nomsParent, nomEnfant) {
+  const e = partiesNom(nomEnfant);
+  return nomsParent.some(n => [...partiesNom(n)].some(k => e.has(k)));
+}
+
 /**
  * Pièce du parent signataire : celle des trois (père, mère, autre responsable) dont le nom est celui du signataire de l'AST.
  * Sans AST : la première pièce de parent présente. Renvoie { type, piece } ou null.
@@ -66,7 +96,15 @@ export function signataire(p) {
   const presentes = PARENTS.filter(t => p[t]).map(t => ({ type: t, piece: p[t] }));
   const sig = p.ast && p.ast.signataireNom;
   if (!sig) return presentes[0] || null;
-  return presentes.find(x => cle(x.piece.nom) === cle(sig) || (x.piece.prenoms && p.ast.signatairePrenoms && cle(x.piece.nom + x.piece.prenoms) === cle(sig + p.ast.signatairePrenoms))) || null;
+  const nomsAst = nomsSignataire(p.ast);
+  const parNom = presentes.find(x => memeNom(nomsPiece(x.piece), nomsAst) || (x.piece.prenoms && p.ast.signatairePrenoms && cle(x.piece.nom + x.piece.prenoms) === cle(sig + p.ast.signatairePrenoms)));
+  if (parNom) return parNom;
+  // repli : nom d'usage écrit dans la case « Nom » de l'AST mais absent de la pièce → même premier prénom
+  // (et même date de naissance si l'AST l'indique) ; le bilan signale alors le nom absent de la pièce, en orange
+  const prem = s => cle(String(s || '').split(/[,\s]+/).filter(Boolean)[0] || '');
+  const parPrenom = presentes.filter(x => prem(x.piece.prenoms) && prem(x.piece.prenoms) === prem(p.ast.signatairePrenoms)
+    && (!p.ast.signataireNaissance || !x.piece.naissance || x.piece.naissance === p.ast.signataireNaissance));
+  return parPrenom.length === 1 ? parPrenom[0] : null;
 }
 export const TYPES_PIECE = { TD1: 'CNI (nouveau modèle)', FRCNI: 'CNI (ancien modèle)', TD3: 'Passeport', TD2: 'Titre (TD2)', manuel: 'Saisie manuelle' };
 
@@ -136,7 +174,7 @@ export function bilan(p, v) {
     if (!pp) {
       if (a && a.signataireNom && presentes.length) {
         // des pièces de parents existent, mais aucune n'est celle du signataire de l'AST
-        const ailleurs = PARENTS.some(t => autresPieces(p, t).some(x => cle(x.nom) === cle(a.signataireNom)));
+        const ailleurs = PARENTS.some(t => autresPieces(p, t).some(x => memeNom(nomsPiece(x), nomsSignataire(a))));
         add('parent', 'Pièce du parent signataire', 'rouge', `le signataire de l'AST est ${a.signataireNom} : ${ailleurs ? 'sa pièce a été reçue, la retenir' : 'fournir sa pièce'} (reçu : ${presentes.map(t => LIBELLE_PARENT[t]).join(', ')})`);
       } else add('parent', 'Pièce du parent signataire', 'rouge', 'à fournir');
     } else {
@@ -144,6 +182,12 @@ export function bilan(p, v) {
       const etats = [val.etat], notes = [`${pp.nom} ${premierPrenom(pp.prenoms)} (${LIBELLE_PARENT[sg.type]}) — ${val.texte}`];
       if (!a) notes.push('signataire à confirmer par l\'AST');
       if (etatChamps(pp) === 'rouge') { etats.push('rouge'); notes.push('champs à corriger'); }
+      // nom porté sur l'AST mais absent de la pièce (ex. nom d'usage écrit dans la case « Nom »)
+      if (a) {
+        // seule la case « Nom » compte : un nom d'usage écrit dans sa propre case est normal, même absent de la pièce
+        const surPiece = nomsPiece(pp);
+        if (a.signataireNom && !surPiece.some(x => cle(x) === cle(a.signataireNom))) { etats.push('orange'); notes.push(`l'AST porte le nom ${a.signataireNom}, absent de la pièce (${surPiece.join(', ')}) : vérifier que c'est bien la même personne (nom d'usage non imprimé ?)`); }
+      }
       // partie 5 de l'AST : type et date de délivrance de la pièce jointe par le signataire
       if (a) {
         const typeAst = { cni: 'I', passeport: 'P' }[a.pieceType];
@@ -155,11 +199,12 @@ export function bilan(p, v) {
       }
       add('parent', 'Pièce du parent signataire', pire(etats), notes.join(' ; '));
     }
-    // livret de famille : exigé dès que le nom du parent signataire diffère de celui de l'enfant
-    const nomParent = (pp && pp.nom) || (a && a.signataireNom);
+    // livret de famille : exigé seulement si le nom de l'enfant ne se retrouve dans aucun nom du parent signataire
+    // (nom de naissance ou d'usage, sur sa pièce ou sur l'AST ; une partie commune d'un nom composé suffit)
+    const nomsParent = [...new Set([...nomsPiece(pp), ...nomsSignataire(a)].map(n => n.trim()))];
     const nomEnfant = id ? id.nom : p.nom;
-    if (nomParent && cle(nomParent) !== cle(nomEnfant)) {
-      if (!p.livret) add('livret', 'Livret de famille', 'rouge', `exigé : le parent (${nomParent}) ne porte pas le nom de l'enfant (${nomEnfant})`);
+    if (nomsParent.length && !nomCommun(nomsParent, nomEnfant)) {
+      if (!p.livret) add('livret', 'Livret de famille', 'rouge', `exigé : le nom de l'enfant (${nomEnfant}) ne se retrouve pas dans celui du parent (${nomsParent.join(', ')})`);
       else add('livret', 'Livret de famille', p.livret.deuxNoms ? 'vert' : 'orange', p.livret.deuxNoms ? 'filiation vérifiée' : 'à vérifier : les deux noms doivent y figurer');
     } else if (p.livret) add('livret', 'Livret de famille', 'vert', 'fourni (non exigé)');
   } else if (p.statut === 'adulte') {
@@ -196,8 +241,9 @@ export function bilan(p, v) {
 // ---------- vérification des dossiers ----------
 /** Empreinte de ce qui compte dans un dossier : si elle change après une vérification, le dossier est à revérifier. */
 export function empreinteDossier(p) {
-  const pc = x => x ? [x.uid, x.nom, x.prenoms, x.naissance, x.numero, x.expiration, x.nationalite, x.piece] : null;
-  const t = JSON.stringify([p.statut, p.classe, pc(p.identite), p.ast ? [p.ast.uid, p.ast.signataireNom, p.ast.signatairePrenoms, p.ast.finValidite, p.ast.signee, p.ast.enfantNom, p.ast.pieceType, p.ast.pieceDelivrance] : null,
+  // champs ajoutés après coup : seulement s'ils sont remplis, pour ne pas faire revérifier les dossiers déjà vérifiés
+  const pc = x => x ? [x.uid, x.nom, x.prenoms, x.naissance, x.numero, x.expiration, x.nationalite, x.piece, ...(x.nomUsage ? [x.nomUsage] : [])] : null;
+  const t = JSON.stringify([p.statut, p.classe, pc(p.identite), p.ast ? [p.ast.uid, p.ast.signataireNom, p.ast.signatairePrenoms, p.ast.finValidite, p.ast.signee, p.ast.enfantNom, p.ast.pieceType, p.ast.pieceDelivrance, ...(p.ast.signataireNomUsage ? [p.ast.signataireNomUsage] : [])] : null,
     ...PARENTS.map(k => pc(p[k])), p.livret ? !!p.livret.deuxNoms : null, p.ceam ? [p.ceam.uid, p.ceam.expiration, p.ceam.nom] : null, Object.keys(p.docs || {}).sort(), p.eta ? [p.eta.obtenue, p.eta.numeroPiece] : null]);
   let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
   return h.toString(36);

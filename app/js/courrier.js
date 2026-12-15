@@ -218,7 +218,7 @@ export async function tableauControle(lignes, voyage, options = {}) {
   pdf.setTitle('Tableau de contrôle des dossiers');
   const W = 841.89, H = 595.28, M = 22, T = 8.2, T2 = 7.4, LH = 20;
   // largeurs relatives : la place va aux données à comparer au dossier papier
-  const LARG = { nom: 134, classe: 34, naissance: 55, piece: 46, numero: 66, expire: 62, ast: 128, parent: 130, livret: 30, ceam: 56, docs: 36 };
+  const LARG = { nom: 130, classe: 34, naissance: 55, piece: 46, numero: 66, expire: 74, ast: 124, parent: 126, livret: 30, ceam: 56, docs: 36 };
   const colonnes = options.colonnes || Object.keys(LARG).map(k => [k, k]);
   const COLS = [['N°', 18, null], ...colonnes.map(([k, t]) => [t, LARG[k] || 40, k]), ['État', 42, null], ['Vu', 14, null]];
   const larg = COLS.reduce((s, c) => s + c[1], 0), k = (W - 2 * M) / larg;

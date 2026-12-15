@@ -35,7 +35,7 @@ function signe(par, jours) { return { validePar: par, valideLe: ilYa(jours), rec
 function piece(o, par, jours) {
   const champs = ['nom', 'prenoms', 'sexe', 'naissance', 'nationalite', 'emetteur', 'numero', 'expiration'];
   return { format: o.format, piece: o.format === 'TD3' ? 'P' : 'I', nom: o.nom, prenoms: o.prenoms, sexe: o.sexe, naissance: o.naissance,
-    nationalite: o.nat || 'FRA', emetteur: o.nat || 'FRA', numero: o.numero, expiration: o.expiration, ...(o.delivrance ? { delivrance: o.delivrance } : {}),
+    nationalite: o.nat || 'FRA', emetteur: o.nat || 'FRA', numero: o.numero, expiration: o.expiration, ...(o.delivrance ? { delivrance: o.delivrance } : {}), ...(o.nomUsage ? { nomUsage: o.nomUsage } : {}),
     etats: Object.fromEntries(champs.map(k => [k, 'vert'])), lecture: Object.fromEntries(champs.map(k => [k, 'vert'])), ...signe(par, jours) };
 }
 
@@ -61,14 +61,19 @@ function jeu(v) {
     const td = s % 5 === 1 ? 'TD3' : s % 5 === 2 ? 'FRCNI' : 'TD1';
     const exp = td === 'FRCNI' ? iso(2028, 1 + s % 12, 15) : iso(2029 + s % 5, 1 + s % 12, 10);
     const numero = td === 'TD3' ? `${20 + s % 6}${choix('ABCDEFGH')}${choix('ABCDEFGH')}${String(10000 + s * 911).slice(-5)}` : td === 'FRCNI' ? `${18 + s % 4}${pad(1 + s % 12)}22${String(100000 + s * 137).slice(-6)}` : num(9);
-    Pi.ajouter(p, 'identite', piece({ format: td, nom, prenoms, sexe: p.sexe, naissance, numero, expiration: exp }, par, jours));
+    // délivrance : 10 ans avant l'expiration (15 pour l'ancienne CNI), le lendemain ; non saisie pour quelques élèves
+    const delivEleve = s % 9 === 4 ? '' : iso(+exp.slice(0, 4) - (td === 'FRCNI' ? 15 : 10), +exp.slice(5, 7), +exp.slice(8) + 1);
+    Pi.ajouter(p, 'identite', piece({ format: td, nom, prenoms, sexe: p.sexe, naissance, numero, expiration: exp, ...(delivEleve ? { delivrance: delivEleve } : {}) }, par, jours));
     p.nom = nom; p.prenom = prenoms.split(', ')[0];
     const autreNom = [30, 31, 32, 33, 34, 35].includes(s);
     const sexeParent = s % 3 ? 'F' : 'M';
     const parent = { nom: autreNom ? AUTRES_NOMS[s % AUTRES_NOMS.length] : nom, prenoms: choix(PRENOMS_PARENTS[sexeParent]), sexe: sexeParent, naissance: iso(1975 + s % 12, 1 + s % 12, 1 + s % 27) };
+    // nom d'usage : maman née sous un autre nom, qui porte celui de l'enfant (livret non exigé)
+    if (s === 34) parent.nomUsage = `ép. ${nom}`;                      // imprimé sur sa pièce
+    const nomAst = s === 35 ? nom : parent.nom;                          // écrit dans la case « Nom » de l'AST, absent de sa pièce
     if (![36, 37, 38].includes(s)) {   // AST manquante pour 36 à 38
       const fin = [39, 40].includes(s) ? iso(2027, 2, 28) : iso(2027, 6, 30);
-      Pi.ajouter(p, 'ast', { enfantNom: nom, enfantPrenoms: prenoms, signataireNom: parent.nom, signatairePrenoms: parent.prenoms, qualite: sexeParent === 'F' ? 'mère' : 'père',
+      Pi.ajouter(p, 'ast', { enfantNom: nom, enfantPrenoms: prenoms, signataireNom: nomAst, ...(s === 34 ? { signataireNomUsage: nom } : {}), signatairePrenoms: parent.prenoms, qualite: sexeParent === 'F' ? 'mère' : 'père',
         telephone: `06 ${pad(10 + s)} ${pad(20 + s % 70)} ${pad(30 + s % 60)} ${pad(40 + s % 50)}`, courriel: `parent${s}@example.org`, finValidite: fin, dateSignature: iso(2026, 11, 5), signee: true, ...signe(par, jours) });
       const expParent = s === 44 ? iso(2024, 9, 1) : iso(2030 + s % 4, 3, 3);
       // délivrée 10 ans avant, la veille de l'expiration ; partie 5 de l'AST : même date, sauf deux cas (autre pièce, date non saisie)

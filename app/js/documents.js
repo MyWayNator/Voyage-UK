@@ -1,7 +1,7 @@
 // Lecture des documents sans MRZ : AST (Cerfa 15646*01) et CEAM (modèle européen).
 // Entrée : les lignes du moteur de texte (texte, score, boîte), image déjà remise à l'endroit.
 // Rien n'est validé ici : on propose des valeurs, le prof vérifie et valide.
-import { cle, texteDocument } from './regles.js';
+import { cle, texteDocument, sansPrefixeUsage } from './regles.js';
 
 const centreY = l => l.boite.reduce((s, q) => s + q[1], 0) / 4;
 const hauteur = l => Math.max(...l.boite.map(q => q[1])) - Math.min(...l.boite.map(q => q[1]));
@@ -117,6 +117,11 @@ export function comparerAst(champs, enfant, parent) {
   if (champs.enfantPrenoms && enfant && cle(prem(champs.enfantPrenoms)) === cle(prem(enfant.prenoms))) { etats.enfantPrenoms = 'vert'; notes.enfantPrenoms = 'premier prénom conforme à la pièce'; }
   else nom('enfantPrenoms', enfant && enfant.prenoms, 'la pièce de l\'enfant');
   nom('signataireNom', parent && parent.nom, 'la pièce du parent');
+  // nom d'usage du parent écrit dans la case « Nom » : c'est le sien, mais pas son nom de naissance
+  const usagePiece = parent && sansPrefixeUsage(parent.nomUsage);
+  if (champs.signataireNom && usagePiece && cle(champs.signataireNom) === cle(usagePiece)) {
+    etats.signataireNom = 'orange'; notes.signataireNom = `nom d'usage de la pièce du parent (${parent.nomUsage}) ; nom de naissance : ${parent.nom}`;
+  }
   if (champs.signatairePrenoms && parent && cle(prem(champs.signatairePrenoms)) === cle(prem(parent.prenoms))) { etats.signatairePrenoms = 'vert'; notes.signatairePrenoms = 'premier prénom conforme à la pièce'; }
   else nom('signatairePrenoms', parent && parent.prenoms, 'la pièce du parent');
   if (champs.enfantNaissance && enfant && enfant.naissance) {
