@@ -168,9 +168,11 @@
         for (const i of lot) maxRatio = Math.max(maxRatio, ratios[i]);
         const W = Math.trunc(H * maxRatio);
         const entree = new Float32Array(lot.length * 3 * H * W);   // zéros = remplissage
+        const largeurs = [];
         lot.forEach((i, k) => {
           const m = decoupes[i];
           const rw = Math.ceil(H * ratios[i]) > W ? W : Math.ceil(H * ratios[i]);
+          largeurs[k] = rw;
           const r = new cv.Mat();
           cv.resize(m, r, new cv.Size(rw, H), 0, 0, cv.INTER_LINEAR);
           const d = r.data, base = k * 3 * H * W;
@@ -183,7 +185,11 @@
         const t = new this.ort.Tensor('float32', entree, [lot.length, 3, H, W]);
         const sortie = (await this.rec.run({ [this.rec.inputNames[0]]: t }))[this.rec.outputNames[0]];
         const [, T, C] = sortie.dims, p = sortie.data;
-        lot.forEach((i, k) => { res[i] = this._decoderCTC(p, k * T * C, T, C); });
+        lot.forEach((i, k) => {
+          res[i] = this._decoderCTC(p, k * T * C, T, C);
+          // position de chaque caractère le long de la ligne (0 = bord gauche, 1 = bord droit) : sert à n'afficher que la valeur
+          for (const ch of res[i].caracteres) ch.x = Math.min(1, ch.x * W / largeurs[k]);
+        });
       }
       return res;
     }
@@ -204,7 +210,7 @@
         if (idx[t] === 0) continue;
         if (t > 0 && idx[t] === idx[t - 1]) continue;
         caracteres.push({
-          c: this.caracteres[idx[t]], p: prob[t],
+          c: this.caracteres[idx[t]], p: prob[t], x: (t + 0.5) / T,
           alt: alt[t] > 0 ? this.caracteres[alt[t]] : null, palt: alt[t] >= 0 ? p[base + t * C + alt[t]] : 0
         });
       }

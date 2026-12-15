@@ -137,16 +137,26 @@ export async function analyser(u, etat = () => {}) {
     u.lignes = await lireTexte(u.canvas);
   } else {
     let lignes = await lireTexte(original), quarts = 0;
-    const verticales = lignes.filter(l => {
+    const estVerticale = l => {
       const xs = l.boite.map(p => p[0]), ys = l.boite.map(p => p[1]);
       return (Math.max(...ys) - Math.min(...ys)) > 1.5 * (Math.max(...xs) - Math.min(...xs));
-    }).length;
+    };
+    const vert = lignes.filter(estVerticale);
     const scoreMoyen = lignes.length ? lignes.reduce((t, l) => t + l.score, 0) / lignes.length : 0;
-    const essais = verticales > lignes.length / 2 ? [1, 3] : (scoreMoyen < 0.8 || lignes.length < 3 ? [2] : []);
+    const couchee = vert.length > lignes.length / 2;
+    let essais;
+    if (couchee) {
+      // Image couchée : elle est toujours tournée (la garder telle quelle fausse la lecture par position, comme le nom d'usage).
+      // Le moteur a déjà lu chaque ligne verticale en la tournant d'un quart de tour à gauche : bien lue, le texte descend
+      // (image à tourner à gauche, 3 quarts) ; illisible, il monte (à tourner à droite, 1 quart). Une seule relecture si c'est net.
+      const sv = vert.reduce((t, l) => t + l.score, 0) / vert.length;
+      essais = sv >= 0.85 ? [3] : sv <= 0.6 ? [1] : [3, 1];
+      lignes = null;
+    } else essais = scoreMoyen < 0.8 || lignes.length < 3 ? [2] : [];
     for (const q of essais) {
       etat('recherche du sens du document…', 0.75); await souffle(true);
       const l = await lireTexte(tourner(original, q));
-      if (qualite(l) > qualite(lignes)) { lignes = l; quarts = q; }
+      if (!lignes || qualite(l) > qualite(lignes)) { lignes = l; quarts = q; }
     }
     u.quarts = quarts;
     u.canvas = tourner(original, quarts);
@@ -217,11 +227,26 @@ export function lirePiece(piece) {
   const r = Rapprochement.rapprocher(piece.mrz, piece.unites.flatMap(u => u.lignes));
   const ch = piece.mrz.champs;
   const champs = {};
-  for (const [k, f] of Object.entries(r.champs)) champs[k] = { valeur: f.valeur ?? '', etat: f.etat, note: [f.source, f.note].filter(Boolean).join(' — '), ligne: f.ligne };
+  for (const [k, f] of Object.entries(r.champs)) champs[k] = { valeur: f.valeur ?? '', etat: f.etat, note: [f.source, f.note].filter(Boolean).join(' — '), ligne: f.ligne, portion: f.portion };
   // le texte retenu reproduit la pièce : casse et ponctuation corrigées des défauts de lecture
   for (const k of ['nom', 'prenoms']) if (champs[k] && champs[k].valeur) champs[k].valeur = texteDocument(champs[k].valeur);
+  // casse du modèle de pièce française (ancienne CNI : tout en capitales ; nouvelle CNI et passeport : nom en capitales,
+  // prénoms avec l'initiale en capitale) ; une valeur corrigée reste orange, à vérifier
+  for (const k of ['nom', 'prenoms']) {
+    const f = champs[k];
+    if (!f || !f.valeur) continue;
+    const v = casseModele(f.valeur, r.modele, k);
+    if (v !== f.valeur) { f.valeur = v; if (f.etat === 'vert') f.etat = 'orange'; f.note = [f.note, 'Casse remise à la forme de la pièce, à vérifier'].filter(Boolean).join(' ; '); }
+  }
   champs.emetteur = { valeur: ch.emetteur || '', etat: 'vert', note: 'MRZ' };
   return { format: piece.mrz.type, piece: TYPE_PIECE[piece.mrz.type] || (/^P/.test(ch.type) ? 'P' : 'I'), champs, valide: piece.mrz.valide };
+}
+
+/** Casse imprimée selon le modèle de pièce française ; pièce étrangère (modele null) : inchangée. */
+export function casseModele(v, modele, quoi) {
+  if (!modele || !v) return v;
+  if (quoi === 'nom' || modele === 'ancienne') return v.toLocaleUpperCase('fr-FR');
+  return v.toLocaleLowerCase('fr-FR').replace(/(^|[\s,-])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('fr-FR'));
 }
 
 // ---------- images d'affichage (jamais enregistrées) ----------
@@ -243,13 +268,17 @@ export function vignette(u, hauteur = 1400) {
   c.getContext('2d').drawImage(u.canvas, x0, y0, x1 - x0, y1 - y0, 0, 0, c.width, c.height);
   return c;
 }
-export function extraitLigne(ligne) {
-  if (!ligne || !ligne.unite) return null;
+/** Extrait d'une ligne lue ; portion [début, fin] (0 à 1 le long de la ligne) : seulement la valeur, sans l'intitulé. */
+export function extraitLigne(ligne, portion = null) {
+  if (!ligne || !ligne.unite || !ligne.unite.canvas) return null;
   const src = ligne.unite.canvas, b = ligne.boite;
   const xs = b.map(p => p[0]), ys = b.map(p => p[1]);
-  const h = Math.max(...ys) - Math.min(...ys), m = Math.max(4, 0.3 * h);
-  const x0 = Math.max(0, Math.min(...xs) - m), y0 = Math.max(0, Math.min(...ys) - m);
-  const x1 = Math.min(src.width, Math.max(...xs) + m), y1 = Math.min(src.height, Math.max(...ys) + m);
+  // marge verticale réduite : la ligne de l'intitulé, juste au-dessus, ne doit pas apparaître
+  const h = Math.max(...ys) - Math.min(...ys), m = Math.max(4, 0.3 * h), mv = Math.max(2, 0.12 * h);
+  let gx = Math.min(...xs), dx = Math.max(...xs);
+  if (portion && portion[1] > portion[0]) { const w = dx - gx; [gx, dx] = [gx + portion[0] * w, gx + portion[1] * w]; }
+  const x0 = Math.max(0, gx - m), y0 = Math.max(0, Math.min(...ys) - mv);
+  const x1 = Math.min(src.width, dx + m), y1 = Math.min(src.height, Math.max(...ys) + mv);
   if (x1 - x0 < 4 || y1 - y0 < 4) return null;
   const k = Math.min(4, 128 / (y1 - y0));
   const c = document.createElement('canvas');

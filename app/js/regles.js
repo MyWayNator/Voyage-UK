@@ -62,7 +62,7 @@ export const LIBELLE_PARENT = { pere: 'père', mere: 'mère', tuteur: 'autre res
 // Mentions qui précèdent un nom d'usage (service-public F868, RNIV) : époux/épouse de, ép., EP, EPS, EPSE,
 // divorcé(e) de, div., veuf/veuve, vve, usage — avec ou sans point, espace, accent ou « de ».
 // Même liste dans app/moteur/rapprochement.js (qui ne peut pas importer ce fichier).
-export const MENTION_USAGE = /^\s*(?:(?:[ÉE]POU(?:X|SE)|DIVORC[ÉE]E?)(?:\s+(?:DE|D['’])\s*|\.\s*|\s+)|(?:[ÉE]PSE|[ÉE]PS|[ÉE]P|DIV|VVE|VEUVE|VEUF|USAGE)(?:\.\s*|\s+))(?=\p{L})/iu;
+export const MENTION_USAGE = /^\s*(?:(?:[ÉE]POU(?:X|SE)|DIVORC[ÉE]E?)(?:\s+(?:DE|D['’])\s*|\.\s*|\s*[:：]\s*|\s+)|(?:[ÉE]PSE|[ÉE]PS|[ÉE]P|DIV|VVE|VEUVE|VEUF|USAGE)(?:\.\s*[:：]?\s*|\s*[:：]\s*|\s+))(?=\p{L})/iu;
 /** Nom d'usage sans sa mention (« ép. DURAND », « Veuve Durand », « Div. Durand » → le nom seul) : sert à toutes les comparaisons.
  *  Le texte imprimé, mention comprise, reste celui qu'on affiche. */
 export const sansPrefixeUsage = n => String(n || '').trim().replace(MENTION_USAGE, '').trim();

@@ -274,4 +274,9 @@ button.cible.choisi.rouge { background: #a1261c; border-color: #a1261c; }
 label.case.verifie { font-weight: 700; margin-top: 8px; }
 .extrait { cursor: zoom-in; max-height: 72px; }
 .extrait.grand { max-height: none; width: 100%; cursor: zoom-out; }
+/* pièce d'identité : la colonne est étroite, l'extrait agrandi la déborde (au-dessus des cases voisines) */
+.extrait.piece.grand { width: min(560px, 88vw); max-width: none; position: relative; z-index: 5; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+/* CEAM : extrait à la hauteur d'une case, proportions gardées ; toucher pour agrandir. */
+.ast-extraits.ceam .extrait { width: auto; height: 40px; max-height: 40px; max-width: 100%; }
+.ast-extraits.ceam .extrait.grand { width: 100%; height: auto; max-height: none; max-width: 760px; }
 #message button { margin-left: 8px; }

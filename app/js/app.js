@@ -1516,7 +1516,8 @@ function formIdentite(lu) {
     const point = pt(f.etat || (f.valeur ? 'vert' : vide));
     i.addEventListener('input', () => { point.className = 'pt ' + (i.value.trim() ? 'vert' : vide); point.title = 'corrigé à la main'; i.dataset.modifie = '1'; });
     entrees[k] = i;
-    const ex = f.ligne ? L.extraitLigne(f.ligne) : null;
+    const ex = f.ligne ? L.extraitLigne(f.ligne, f.portion) : null;
+    if (ex) { ex.title = 'Toucher pour agrandir'; ex.classList.add('piece'); ex.addEventListener('click', () => ex.classList.toggle('grand')); }
     return h('div', { class: 'champ' }, point, h('div', {}, h('label', {}, lib), i, f.note ? h('div', { class: 'note' }, f.note) : null, ex));
   });
   return {
@@ -2205,7 +2206,7 @@ function formDocument(sorte, lecture) {
       : h('div', { class: 'bandeau orange' }, 'AST manuscrite : l\'écriture n\'est pas lue. Recopiez chaque case d\'après l\'extrait de la photo affiché dessous.'))
     : sorte === 'ceam' && lecture ? h('div', { class: 'bandeau vert' }, 'CEAM lue : vérifiez chaque case sur l\'extrait. Aucun numéro n\'est gardé.') : null;
   return {
-    bloc: h('div', {}, bandeau, h('div', { class: Object.keys(ex).length ? 'ast-extraits' : 'grille' }, blocs)),
+    bloc: h('div', {}, bandeau, h('div', { class: Object.keys(ex).length ? 'ast-extraits' + (sorte === 'ceam' ? ' ceam' : '') : 'grille' }, blocs)),
     valeurs, lus, entrees, extraitsTrouves: Object.keys(ex),
     /** Comparaison avec les pièces du dossier choisi : points et notes de chaque case. */
     comparer(p) {
