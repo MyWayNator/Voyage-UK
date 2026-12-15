@@ -5,7 +5,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| — | — | *Panier vide* | — |
+| 1 | 15/12/2026 | Écran gardé allumé pendant la lecture | **Constat de David (téléphone, 15/12/2026)** : la page ne se bloque plus, mais l'attente est longue et l'écran se met en veille ; il faut le toucher pour qu'il reste allumé. En veille, le téléphone suspend en général la page, ce qui arrête aussi la lecture (non mesuré). **À faire** : pendant une lecture (dépôt en lot, mode test, photo d'une pièce dans un dossier), demander au navigateur de garder l'écran allumé (verrou d'écran, Chrome Android et Safari iOS 16.4 et plus) ; veille normale rétablie à la fin de la lecture ou en cas d'erreur ; navigateur qui ne le permet pas : rien ne change, sans message. Quelques lignes, branchées sur la roue d'attente existante. |
 
 ## Rappels pour David (rien à coder)
 
