@@ -5,7 +5,9 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| — | — | *Panier vide* | — |
+| 1 | 15/12/2026 | Redresser une carte photographiée couchée (90°) | **Constat (David, mode test, export du 15/12/2026, document 3)** : un recto de CNI récente photographié tourné de 90° a été mal lu au nom d'usage (« valeur tout autre ») et aux prénoms (une virgule en trop au milieu). **Cause** : l'image n'a pas été remise droite. Le moteur redresse chaque ligne de texte une à une, si bien que l'image couchée a semblé aussi bien lue que l'image tournée et a été gardée telle quelle ; or le nom d'usage est cherché par position (la valeur sous l'intitulé), qui n'a plus de sens sur une image couchée. **À faire** : quand la plupart des lignes sont verticales, toujours tourner d'un quart de tour, et choisir le sens (gauche ou droite) d'après la qualité de lecture. Vérifier sur des photos couchées dans les deux sens (CNI récente, ancienne, CEAM, AST). |
+| 2 | 15/12/2026 | Extraits de la CEAM à la hauteur de la case | **Remarque de David (15/12/2026)** : les extraits sous les cases de la CEAM prennent toute la largeur disponible et sont très gros. **À faire** : extrait à la hauteur de la case à remplir, proportions gardées ; si c'est trop petit à l'usage, David le dira et on passera à 1,5 fois la hauteur de la case. Toucher l'extrait l'agrandit toujours. (Les extraits de l'AST, eux, conviennent tels quels : « très pratique et efficace », validé à 100 %.) |
+| 3 | 15/12/2026 | Extraits des pièces d'identité : agrandissement et valeur seule | **Constat (David, 15/12/2026)** : sur les cartes des CNI, la loupe apparaît sur les extraits mais toucher ne fait rien (le pointeur loupe vient du style commun, l'agrandissement n'a pas été branché sur ces extraits) ; l'extrait montre aussi l'intitulé (« Nom », « Prénoms »…), inutile. David se sert plutôt des miniatures, dont l'agrandissement marche bien. **À faire** : (1) toucher un extrait l'agrandit, comme pour l'AST et la CEAM ; (2) extrait réduit à la valeur (nom, prénoms…), sans l'intitulé. |
 
 ## Rappels pour David (rien à coder)
 
@@ -17,6 +19,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | Idée | Détail |
 | --- | --- |
+| Espace après les virgules des prénoms lus | **Proposé le 15/12/2026, mis en réserve par David** : sur une ancienne CNI (export du 15/12/2026, document 1), le moteur a lu les prénoms sans espace après les virgules et David en a ajouté 2. Correctif possible : remettre automatiquement une espace après chaque virgule. **Décision** : attendre d'autres exports de CNI anciennes ; si l'écart revient de façon systématique, appliquer le correctif. |
 | Liste d'appel pour l'embarquement (PDF) | Par bus ou par groupe : nom, classe, type de pièce à présenter, 4 derniers chiffres du numéro seulement ; case à cocher pour vérifier avant la frontière que chaque élève a la bonne pièce en main. |
 
 ## Chantiers (plus lourds qu'un élément du panier)
