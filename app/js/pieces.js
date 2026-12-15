@@ -1,6 +1,7 @@
 // Plusieurs pièces d'une même sorte (pièce d'identité, AST, pièce du parent) : toutes sont gardées,
 // une seule est « retenue » (p.identite, p.ast, p.parent) ; les autres vont dans p.autres[type].
-// Seule la pièce retenue compte pour les contrôles et les documents officiels. Rien n'est effacé.
+// Seule la pièce retenue compte pour les contrôles et les documents officiels.
+// Remplacer une pièce efface l'ancienne (décision du 15/12/2026) ; « garder les deux » sert à la double nationalité.
 import { cle, validiteVoyageur, validiteParent, PARENTS } from './regles.js';
 
 export const SORTES = { identite: 'pièce d\'identité', ast: 'AST', pere: 'pièce du père', mere: 'pièce de la mère', tuteur: 'pièce de l\'autre responsable', parent: 'pièce du parent', ceam: 'CEAM' };
@@ -57,6 +58,11 @@ export function ajouter(p, type, nouvelle, garderNouvelle = true) {
   if (!p[type]) { p[type] = piece; marquer(p, type); return; }
   if (garderNouvelle) { ranger(p, type, p[type]); p[type] = piece; marquer(p, type); }
   else ranger(p, type, piece);
+}
+/** La nouvelle pièce remplace la retenue, dont les données sont effacées (confirmé par le prof). */
+export function remplacer(p, type, nouvelle) {
+  p[type] = { ...nouvelle, uid: nouvelle.uid || uid(), recuLe: nouvelle.recuLe || maintenant() };
+  marquer(p, type);
 }
 /** Correction volontaire de la pièce retenue (formulaire « Corriger ») : les nouvelles valeurs remplacent les anciennes. */
 export function corriger(p, type, valeurs) {

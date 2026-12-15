@@ -144,42 +144,45 @@ export const estCeam = lignes => {
  */
 export function lireCeam(lignes) {
   const ls = lignesAvecSuite(lignes);
-  const c = {};
+  const c = {}, zones = {};
   // 1. d'après les intitulés quand ils sont lus (« 3 Nom », « 9 Date d'expiration »…)
-  const valeurSous = (o) => {
+  const valeurSous = (o, k) => {
     const m = o.t.match(/^\s*\d\s*[.)]?\s*[\p{L}' ’]+?(?:\s*\/\s*[\p{L}' ’]+)?\s*:\s*(.+)$/u);
-    if (m) return m[1];
+    if (m) { zones[k] = o.l; return m[1]; }
     const sous = ls.filter(x => x.y > o.y + 0.4 * o.h && x.y < o.y + 3.5 * Math.max(o.h, 12) && Math.abs(x.x - o.x) < 0.25 * largeur && !estIntitule(x.t))
       .sort((a, b) => a.y - b.y)[0];
+    if (sous) zones[k] = sous.l;
     return sous ? sous.t : '';
   };
   const largeur = Math.max(...ls.map(o => o.x + 1), 1) * 1.2;
   for (const o of ls) {
     const t = sansAccent(o.t);
     const n = (t.match(/^\s*(\d)\s*[.)]?\s*\D/) || [])[1];
-    if (n === '3' && /\bnom\b|name/i.test(t)) c.nom = nettoyer(valeurSous(o));
-    else if (n === '4' && /pr.nom|given/i.test(t)) c.prenoms = nettoyer(valeurSous(o));
+    if (n === '3' && /\bnom\b|name/i.test(t)) c.nom = nettoyer(valeurSous(o, 'nom'));
+    else if (n === '4' && /pr.nom|given/i.test(t)) c.prenoms = nettoyer(valeurSous(o, 'prenoms'));
   }
   // 2. d'après les valeurs elles-mêmes (sur une vraie carte, les intitulés gris clair sont souvent illisibles) :
   //    les deux dates de la carte sont la naissance (la plus ancienne) et l'expiration (la plus récente) ;
   //    le nom et les prénoms sont les deux premières lignes de lettres sous le titre, au-dessus de la date de naissance.
   const dates = [];
   for (const o of ls) for (const m of o.t.replace(/[_|]/g, '/').matchAll(/(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{4})/g)) {
-    const iso = dateLue(m[0]); if (iso) dates.push({ iso, y: o.y });
+    const iso = dateLue(m[0]); if (iso) dates.push({ iso, y: o.y, l: o.l });
   }
   dates.sort((a, b) => a.iso.localeCompare(b.iso));
   if (dates.length) {
-    if (!c.naissance) c.naissance = dates[0].iso;
-    if (!c.expiration && dates.length > 1) c.expiration = dates[dates.length - 1].iso;
+    if (!c.naissance) { c.naissance = dates[0].iso; zones.naissance = dates[0].l; }
+    if (!c.expiration && dates.length > 1) { c.expiration = dates[dates.length - 1].iso; zones.expiration = dates[dates.length - 1].l; }
   }
   if (!c.nom || !c.prenoms) {
     const yNaissance = dates.length ? dates[0].y : Infinity;
     const titre = ls.find(o => /CARTE|EUROP|ASSURANCE|HEALTH/i.test(sansAccent(o.t)));
     const noms = ls.filter(o => o !== titre && (!titre || o.y > titre.y) && o.y < yNaissance && !estIntitule(o.t) && !/\d/.test(o.t) && nomPlausible(nettoyer(o.t)) && nettoyer(o.t).replace(/[^\p{L}]/gu, '').length >= 3 && o.l.score >= 0.8)   // « FR », étoiles : écartés
       .sort((a, b) => a.y - b.y);
-    if (!c.nom && noms[0]) c.nom = nettoyer(noms[0].t);
-    if (!c.prenoms && noms[1]) c.prenoms = nettoyer(noms[1].t);
+    if (!c.nom && noms[0]) { c.nom = nettoyer(noms[0].t); zones.nom = noms[0].l; }
+    if (!c.prenoms && noms[1]) { c.prenoms = nettoyer(noms[1].t); zones.prenoms = noms[1].l; }
   }
+  // lignes de la photo où chaque valeur a été lue (extraits sous les cases) : non énumérables, jamais enregistrées
+  Object.defineProperty(c, 'zones', { value: zones, enumerable: false });
   return c;
 }
 /** Intitulé imprimé de la carte (et non une valeur). */

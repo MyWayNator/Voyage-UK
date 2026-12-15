@@ -44,17 +44,22 @@ export const ECRANS = {
     'Les deux PDF (tableau récapitulatif, fiches de contrôle) suivent la sélection et l\'ordre affichés.'],
     piege: 'Écran pensé pour un ordinateur : sur téléphone, le tableau défile de côté.' },
   lot: { titre: 'Déposer des documents', lignes: [
-    'Importez un PDF de photocopies ou des photos : chaque pièce lue est proposée pour l\'élève de même date de naissance et de nom proche.',
-    'Vérifiez l\'élève proposé dans la liste de chaque carte, puis validez.',
-    'Une pièce d\'adulte est proposée comme pièce du parent de l\'élève dont l\'AST le nomme.'],
-    piege: 'Les AST se saisissent depuis le dossier de l\'élève, pas ici.' },
+    'Importez un PDF de photocopies ou des photos (CNI, passeports, AST, CEAM, dans n\'importe quel ordre) : une carte par document, les unes sous les autres. Pendant la lecture, l\'appli indique la photo en cours (« Photo 3/10 : lecture du texte… »).',
+    'Seules les deux faces d\'une carte d\'identité sont réunies. Un bandeau dit pourquoi : vert (même numéro, ou deux preuves), orange (une seule preuve, nommée), rouge (aucune preuve écrite, ou verso compatible avec plusieurs cartes : cochez « J\'ai vérifié sur la pièce »). « Ce n\'est pas la même pièce » les sépare.',
+    'AST et CEAM se corrigent dans leur carte, l\'extrait de la photo sous chaque case (touchez-le pour l\'agrandir). Une AST manuscrite n\'est pas lue : recopiez chaque case d\'après son extrait ; « Compléter d\'après le dossier » remplit les cases vides.',
+    'Le bouton « Valider » prend la couleur de la certitude. Vert : la destination est écrite dans le bouton (« Valider → NOM Prénom · mère »), un toucher suffit. Orange ou rouge : choisissez l\'élève (ou « Autre élève… », « Nouvel élève ») et, pour un adulte, la place (mère, père, autre responsable) ; en rouge, cochez aussi « J\'ai vérifié sur la pièce ».',
+    'La destination est recalculée pendant que vous corrigez le nom ou la date ; un choix fait à la main n\'est jamais remplacé.',
+    'Pièce d\'un adulte : le parent est retrouvé parmi les responsables importés de l\'ENT (sinon comme signataire d\'une AST). Parent de plusieurs élèves du voyage : une case par dossier, toutes cochées.',
+    'Après « Valider » : « Rangée dans le dossier de … » avec « Annuler » pendant 10 secondes.'],
+    piege: 'Sur fond rouge, regardez la pièce papier avant de cocher « J\'ai vérifié ».' },
   saisie: { titre: 'Pièce d\'identité', lignes: [
     'Recopiez exactement ce qui est écrit sur la pièce : majuscules, accents, tirets, virgules entre les prénoms.',
     'Dates en chiffres : jj/mm/aaaa (les barres se placent toutes seules).',
     'Date de délivrance : lue quand la pièce l\'imprime (passeport, carte), sinon à saisir ; pour la pièce d\'un parent, elle est comparée à la partie 5 de l\'AST.',
-    'Nom d\'usage (« ép. DURAND ») : lu s\'il est imprimé, toujours à vérifier ; laissez la case vide s\'il n\'y en a pas. Il sert à retrouver le parent signataire et à décider si le livret de famille est exigé ; le formulaire Home Office et les listes gardent le nom de naissance.'],
-    piege: 'Si une autre pièce est déjà retenue, l\'appli vous demandera laquelle garder.' },
-  ast: { titre: 'Autorisation de sortie (AST) Il est gardé tel qu\'imprimé (casse, accents, mention « ép. », « Vve », « Div. »…), mais la mention est ignorée dans toutes les comparaisons.', lignes: [
+    'Nom d\'usage (« ép. DURAND ») : lu s\'il est imprimé, toujours à vérifier ; laissez la case vide s\'il n\'y en a pas. Il sert à retrouver le parent signataire et à décider si le livret de famille est exigé ; le formulaire Home Office et les listes gardent le nom de naissance. Il est gardé tel qu\'imprimé (casse, accents, mention « ép. », « Vve », « Div. »…), mais la mention est ignorée dans toutes les comparaisons.',
+    'Remplacer une pièce efface l\'ancienne : seule la nouvelle est gardée. « Garder les deux » ne sert qu\'à une seconde nationalité (CNI française et passeport étranger, par exemple). Une pièce de même numéro est une mise à jour : ses cases vides sont complétées.'],
+    piege: 'Si une autre pièce est déjà dans le dossier, l\'appli demande : remplacer (l\'ancienne est effacée), garder celle du dossier, ou garder les deux (autre nationalité).' },
+  ast: { titre: 'Autorisation de sortie (AST)', lignes: [
     'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies. Dans les deux cas, sous chaque case à remplir, l\'extrait de la photo correspondant (nom, prénoms, nom d\'usage, case Père/Mère, téléphone, courriel, dates, signature) permet de comparer d\'un coup d\'œil.',
     'Case « Nom d\'usage » du parent (souvent le nom d\'épouse) : le signataire est retrouvé par son nom ou son nom d\'usage. Le livret de famille n\'est exigé que si le nom de l\'enfant ne se retrouve dans aucun nom du parent (une partie d\'un nom composé suffit).',
     'Partie 5 de l\'AST (pièce du parent jointe) : cochez le type de pièce et saisissez la date de délivrance ; elle est comparée à la date de délivrance de la pièce du parent reçue, pour vérifier que c\'est la même.',
@@ -86,14 +91,15 @@ export const ECRANS = {
     'Santé et repas : éléments supplémentaires à cocher dans le dossier de chaque élève (sans gluten…).',
     'Mon compte : votre charte graphique (couleurs et logo, pour vous seul), le mode clair ou sombre, votre pastille, votre mot de passe.',
     'Comptes des profs (administrateurs), la sauvegarde.',
+    'Le menu de votre pastille (en haut à droite) : Mon compte, « Actualiser les données » avec l\'heure de la dernière actualisation, la case « Garder les moteurs de lecture sur cet appareil (32 Mo) » (même réglage qu\'ici), Se déconnecter.',
     '« ⟳ Recharger les données » (ici, sur l\'Accueil et dans le menu à votre nom) : affiche le travail des collègues sans quitter l\'appli ; l\'heure du dernier chargement est indiquée. En revenant dans l\'appli après 5 minutes ou plus, les données sont rechargées toutes seules, sauf pendant une saisie.',
     'Mon compte → « Garder les moteurs de lecture sur cet appareil (32 Mo) » : la lecture des pièces démarre bien plus vite ; ils ne sont retéléchargés que lorsqu\'une version de l\'appli les change. Aucune donnée d\'élève n\'y figure. « Supprimer les moteurs de cet appareil » à la fin du voyage (un rappel s\'affiche sur l\'Accueil). Impossible en navigation privée : l\'appli les télécharge alors à chaque ouverture.'],
     piege: 'Faites une sauvegarde chaque semaine et rangez-la sur une clé USB.' },
   testLecture: { titre: 'Mode test de lecture', lignes: [
     'Depuis la démonstration (Accueil → « Mode test de lecture ») : rien n\'est enregistré, aucun dossier n\'est créé.',
-    'Déposez d\'un coup toutes les photos de pièces (CNI, passeports, AST, CEAM). Une image rattachée à tort à un document se remet « À part ».',
+    'Déposez d\'un coup toutes les photos de pièces (CNI, passeports, AST, CEAM). Le bandeau coloré dit pourquoi un recto et un verso ont été réunis ; « Ce n\'est pas la même pièce » les sépare.',
     'Corrigez chaque lecture comme d\'habitude puis « Valider la lecture » ; un document non reconnu : dites ce que c\'était puis « Noter ».',
-    '« Exporter les diagnostics » : un fichier (ou un texte à copier) avec, pour chaque document, ce que le moteur a vu rendu anonyme, l\'état de chaque champ, la nature des corrections (casse, accent, lettre en trop, tiret, mot manquant…) sans leur valeur, l\'appareil, le navigateur et le temps de lecture.'],
+    '« Exporter les diagnostics » : un fichier (ou un texte à copier) avec, pour chaque document, ce que le moteur a vu rendu anonyme, le niveau du rattachement et ses preuves, la certitude de la destination, l\'état de chaque champ, la nature des corrections (casse, accent, lettre en trop, tiret, mot manquant…) sans leur valeur, l\'appareil, le navigateur et le temps de lecture.'],
     piege: 'Supprimez ensuite les photos de la galerie (et de « Supprimés récemment »).' },
   motDePasse: { titre: 'Mot de passe', lignes: ['12 caractères au moins. Personne d\'autre ne le connaît : en cas d\'oubli, un administrateur vous en donne un nouveau, provisoire.'] }
 };
@@ -166,14 +172,14 @@ export const TACHES = [
     'Vérifiez chaque carte de lecture puis validez.'] },
   { titre: 'Créer le dossier d\'un nouvel élève à partir de sa pièce', aller: ['lot', { nouveau: true }], etapes: [
     'Accueil → « Nouvel élève : photographier sa pièce ».',
-    'Vérifiez l\'élève proposé (ou « Nouvel élève hors des classes »), puis validez.',
+    'Vérifiez l\'élève proposé (ou « Nouvel élève »), puis « Valider ».',
     'Vous arrivez dans son dossier pour la suite.'] },
   { titre: 'Saisir une AST', aller: ['voyageurs'], etapes: [
-    'Ouvrez le dossier de l\'élève (les AST se saisissent toujours depuis le dossier).',
-    'Photographiez l\'AST : remplie en ligne, elle est lue ; manuscrite, le formulaire est prérempli d\'après les pièces.',
-    'Vérifiez la date de fin, la case cochée, la signature, puis « Valider et enregistrer ».'] },
+    'Photographiez l\'AST depuis le dossier de l\'élève, ou avec les autres documents dans « Déposer des documents ».',
+    'Remplie en ligne, elle est lue ; manuscrite, recopiez chaque case d\'après l\'extrait affiché dessous (« Compléter d\'après le dossier » remplit les cases vides).',
+    'Vérifiez la date de fin, la case cochée, la signature, puis « Valider » : l\'AST est rangée d\'après le nom et la date de naissance de l\'enfant.'] },
   { titre: 'Un élève a donné une CNI et un passeport', aller: ['voyageurs'], etapes: [
-    'Photographiez les deux : l\'appli propose d\'en retenir une (le passeport, s\'il est valable).',
+    'Photographiez les deux : l\'appli demande « Remplacer » (l\'ancienne est effacée), « Garder celle du dossier » ou « Garder les deux » (autre nationalité).',
     'Seule la pièce retenue figure sur les documents officiels : c\'est celle que l\'élève emportera.',
     'Pour changer : rubrique de la pièce → « Autres pièces reçues » → « Retenir celle-ci ».'] },
   { titre: 'Une pièce est perdue ou volée', aller: ['voyageurs'], etapes: [

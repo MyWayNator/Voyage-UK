@@ -3,11 +3,22 @@
 // Les images ne quittent jamais l'appareil et ne sont pas conservées.
 /* global FastMRZ, PPOCR, Rapprochement, ort */
 import { texteDocument } from './regles.js';
+import * as Documents from './documents.js';
 
 // moteurs et modèles de lecture (OpenCV, ONNX Runtime, fastmrz, PP-OCR, pdf.js) : app/lib/moteur, avec leurs licences
 const LIB2 = new URL('../lib/moteur/', import.meta.url).href;
 const LIB3 = LIB2;
 let moteur = null, pdfjs = null;
+/**
+ * Pause très courte (rendue au navigateur) si le calcul tourne depuis plus de 40 ms : sans elle, la lecture de
+ * plusieurs photos bloque la page d'un seul tenant et Chrome affiche « la page ne répond pas ».
+ */
+let dernierePause = 0;
+export async function souffle(force = false) {
+  if (!force && performance.now() - dernierePause < 40) return;
+  await new Promise(ok => setTimeout(ok, 0));
+  dernierePause = performance.now();
+}
 
 function chargerScript(url) {
   return new Promise((ok, ko) => {
@@ -33,11 +44,15 @@ export async function preparerMoteur(etat = () => {}) {
   ort.env.wasm.numThreads = 1;
   const session = async url => ort.InferenceSession.create(new Uint8Array(await (await fetch(url)).arrayBuffer()), { executionProviders: ['wasm'] });
   etat('Chargement des modèles de lecture (~9 Mo)…');
-  const [sMrz, sDet, sRec, dico] = await Promise.all([
-    session(LIB2 + 'mrz_rec.onnx'), session(LIB3 + 'ppocr_det.onnx'), session(LIB3 + 'ppocr_rec.onnx'),
-    fetch(LIB3 + 'ppocr_dict.txt').then(r => r.text())
-  ]);
+  // un modèle après l'autre, avec une pause entre deux : l'écran reste vivant
+  const sMrz = await session(LIB2 + 'mrz_rec.onnx'); await souffle(true);
+  etat('Chargement des modèles de lecture (~9 Mo) : 2/3…');
+  const sDet = await session(LIB3 + 'ppocr_det.onnx'); await souffle(true);
+  etat('Chargement des modèles de lecture (~9 Mo) : 3/3…');
+  const sRec = await session(LIB3 + 'ppocr_rec.onnx'); await souffle(true);
+  const dico = await fetch(LIB3 + 'ppocr_dict.txt').then(r => r.text());
   moteur = { cv, mrz: new FastMRZ.FastMRZ(cv, ort, sMrz), ocr: new PPOCR(cv, ort, sDet, sRec, dico) };
+  moteur.mrz.pause = souffle; moteur.ocr.pause = souffle;
   return moteur;
 }
 
@@ -108,13 +123,13 @@ async function lireTexte(canvas) {
 }
 export async function analyser(u, etat = () => {}) {
   const { cv, mrz } = await preparerMoteur(etat);
-  etat(`${u.libelle} : recherche de la MRZ…`);
+  etat('recherche de la MRZ (bande de lignes en bas de la pièce)…', 0.1); await souffle(true);
   {
     const rgba = cv.imread(u.canvas), gris = new cv.Mat();
     cv.cvtColor(rgba, gris, cv.COLOR_RGBA2GRAY); rgba.delete();
     try { u.mrz = await mrz.lire(gris); } finally { gris.delete(); }
   }
-  etat(`${u.libelle} : lecture du texte imprimé…`);
+  etat('lecture du texte imprimé…', 0.45); await souffle(true);
   const original = u.canvas;
   if (u.mrz) {
     u.quarts = quartsPourRedresser(u.mrz);
@@ -129,7 +144,7 @@ export async function analyser(u, etat = () => {}) {
     const scoreMoyen = lignes.length ? lignes.reduce((t, l) => t + l.score, 0) / lignes.length : 0;
     const essais = verticales > lignes.length / 2 ? [1, 3] : (scoreMoyen < 0.8 || lignes.length < 3 ? [2] : []);
     for (const q of essais) {
-      etat(`${u.libelle} : recherche du sens du document…`);
+      etat('recherche du sens du document…', 0.75); await souffle(true);
       const l = await lireTexte(tourner(original, q));
       if (qualite(l) > qualite(lignes)) { lignes = l; quarts = q; }
     }
@@ -142,35 +157,54 @@ export async function analyser(u, etat = () => {}) {
 }
 
 // ---------- regroupement des faces en pièces ----------
+// Preuves qu'une face sans MRZ est l'autre face d'une carte : textes imprimés qui se retrouvent dans la MRZ.
+// Renvoie null si la face ne peut pas appartenir à cette pièce (passeport : une seule page utile).
 function preuves(u, mrz) {
-  if (mrz.type === 'TD3') return -1;
+  if (mrz.type === 'TD3') return null;
   const texte = Rapprochement.cle(u.lignes.map(l => l.texte).join(' '));
   const alnum = u.lignes.map(l => l.texte).join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const dates = u.lignes.flatMap(l => Rapprochement.datesDe(l.texte).map(d => d.iso));
-  let score = 0;
-  if (mrz.champs.numero && mrz.champs.numero.length >= 6 && alnum.includes(mrz.champs.numero)) score += 5;
+  const liste = [];
+  if (mrz.champs.numero && mrz.champs.numero.length >= 6 && alnum.includes(mrz.champs.numero)) liste.push('numero');
   const nom = Rapprochement.cle(mrz.champs.nom);
-  if (nom.length >= 3 && texte.includes(nom)) score += 3;
-  if (mrz.champs.naissance && dates.includes(mrz.champs.naissance)) score += 2;
-  if (mrz.type === 'FRCNI' && mrz.champs.delivrance && dates.some(d => d.slice(0, 7) === mrz.champs.delivrance)) score += 3;
-  return score;
+  if (nom.length >= 3 && texte.includes(nom)) liste.push('nom');
+  if (mrz.champs.naissance && dates.includes(mrz.champs.naissance)) liste.push('naissance');
+  if (mrz.type === 'FRCNI' && mrz.champs.delivrance && dates.some(d => d.slice(0, 7) === mrz.champs.delivrance)) liste.push('delivrance');
+  return liste;
 }
+const POIDS = { numero: 5, nom: 3, naissance: 2, delivrance: 3 };
+const scoreDe = l => l.reduce((t, k) => t + POIDS[k], 0);
+/** Libellés des preuves, sans aucune valeur (affichés dans le bandeau et notés dans les diagnostics). */
+export const LIBELLE_PREUVE = { numero: 'même numéro de carte', nom: 'même nom', naissance: 'même date de naissance', delivrance: 'même mois de délivrance' };
+/** Vert : numéro de carte retrouvé, ou deux preuves ; orange : une seule preuve ; rouge : aucune preuve, ou face compatible avec plusieurs cartes. */
+function niveauDe(liste, ambigu) {
+  if (ambigu || !liste.length) return 'rouge';
+  return liste.includes('numero') || liste.length >= 2 ? 'vert' : 'orange';
+}
+/** Une AST, une CEAM ou un passeport restent seuls : seules les cartes d'identité ont deux faces à réunir. */
+const documentSeul = u => {
+  try { return Documents.estAst(u.lignes || []) || Documents.estCeam(u.lignes || []); } catch { return false; }
+};
 /** Regroupe les faces (recto, verso) en pièces, sans dépendre de l'ordre. Les faces sans MRZ qu'aucune preuve ne rattache restent seules. */
 export function regrouper(unites) {
   const pieces = [];
   unites.forEach((u, i) => { if (u.mrz) pieces.push({ unites: [u], mrz: u.mrz, indices: [i], douteuse: false }); });
   unites.forEach((u, i) => {
     if (u.mrz) return;
-    if (u.seule) { pieces.push({ unites: [u], mrz: null, indices: [i] }); return; }
+    if (u.seule || documentSeul(u)) { pieces.push({ unites: [u], mrz: null, indices: [i] }); return; }
     const distance = p => Math.min(...p.indices.map(j => Math.abs(j - i)));
-    const classes = pieces.filter(p => p.mrz).map(p => ({ p, s: preuves(u, p.mrz) })).filter(x => x.s >= 0)
-      .sort((x, y) => y.s - x.s || (x.p.unites.length - y.p.unites.length) || distance(x.p) - distance(y.p));
+    const classes = pieces.filter(p => p.mrz && p.unites.length === 1)   // une carte n'a qu'une autre face
+      .map(p => ({ p, l: preuves(u, p.mrz) })).filter(x => x.l)
+      .map(x => ({ ...x, s: scoreDe(x.l) }))
+      .sort((x, y) => y.s - x.s || distance(x.p) - distance(y.p));
     const choix = classes[0];
     // une face sans preuve n'est rattachée que si c'est sans doute le verso (pièce juste avant, encore seule)
-    if (!choix || (choix.s === 0 && !(choix.p.unites.length === 1 && distance(choix.p) === 1 && choix.p.mrz.type !== 'TD3'))) {
-      pieces.push({ unites: [u], mrz: null, indices: [i] }); return;
-    }
+    if (!choix || (choix.s === 0 && distance(choix.p) !== 1)) { pieces.push({ unites: [u], mrz: null, indices: [i] }); return; }
+    // autres cartes tout aussi compatibles (frères et sœurs aux cartes délivrées le même mois…)
+    const egales = classes.slice(1).filter(x => x.s > 0 && x.s === choix.s);
     choix.p.unites.push(u); choix.p.indices.push(i);
+    choix.p.rattachement = { niveau: niveauDe(choix.l, egales.length > 0), preuves: choix.l,
+      aussi: egales.map(x => `${x.p.mrz.champs.nom || '?'} ${String(x.p.mrz.champs.prenoms || '').split(/[\s,]+/)[0]}`.trim()), unite: u };
     if (choix.s === 0) choix.p.douteuse = u;   // face rattachée sans preuve : à confirmer
   });
   pieces.forEach(p => p.unites.sort((x, y) => (y.mrz ? 1 : 0) - (x.mrz ? 1 : 0)));

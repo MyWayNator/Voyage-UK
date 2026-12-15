@@ -935,6 +935,7 @@
         const tranches = [[0, 1]];
         for (let i = 1; i < candidats.length; i += 3) tranches.push([i, i + 3]);
         for (const [a, b] of tranches) {
+          if (this.pause) await this.pause();   // laisse la page respirer (affichage, clics) entre deux calculs
           for (const r of await this._evaluer(gray, candidats.slice(a, b))) {
             if (bestEtape === null || r.score > bestEtape.score) bestEtape = r;
             if (best === null || r.score > best.score) best = r;

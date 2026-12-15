@@ -22,14 +22,15 @@
     <button id="btnMoi" class="sans-cadre" aria-haspopup="true" aria-expanded="false"><span id="moi"></span></button>
     <div id="menuMoi" class="hidden" role="menu">
       <button data-action="compte" role="menuitem">Mon compte</button>
-      <button data-action="actualiser" role="menuitem">Actualiser les données</button>
+      <button data-action="actualiser" role="menuitem">Actualiser les données<small id="menuHeure"></small></button>
+      <label id="menuMoteurs" class="case hidden"><input type="checkbox">Garder les moteurs de lecture sur cet appareil (32 Mo)</label>
       <button data-action="quitter" role="menuitem">Se déconnecter</button>
     </div>
   </div>
 </header>
 <main id="contenu"></main>
 <div id="message" class="hidden" role="status"></div>
-<div id="attente" class="hidden"><div><span id="attenteTexte">Patientez…</span><progress id="attenteBarre" class="hidden" max="1" value="0"></progress></div></div>
+<div id="attente" class="hidden"><div><span class="roue" aria-hidden="true"></span><span id="attenteTexte">Patientez…</span><progress id="attenteBarre" class="hidden" max="1" value="0"></progress></div></div>
 
 <input id="entreePhoto" type="file" accept="image/*" capture="environment" hidden>
 <input id="entreeFichiers" type="file" accept="image/*,application/pdf" multiple hidden>

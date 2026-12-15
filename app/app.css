@@ -82,6 +82,10 @@ td.points .pt { margin-right: 3px; }
 #attente { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 15; display: flex; align-items: center; justify-content: center; }
 #attente > div { background: var(--card); color: var(--ink); padding: 16px 20px; border-radius: 10px; max-width: 90vw; min-width: 260px; }
 #attente progress { width: 100%; margin-top: 8px; }
+/* roue animée : tourne même pendant un calcul (animation gérée hors du fil principal) */
+#attente .roue { display: inline-block; width: 18px; height: 18px; margin-right: 10px; vertical-align: -3px; border: 3px solid var(--line); border-top-color: var(--accent, #2a6fdb); border-radius: 50%; animation: roue 0.9s linear infinite; will-change: transform; }
+@keyframes roue { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #attente .roue { animation-duration: 2.5s; } }
 @media (max-width: 600px) {
   header { position: static; padding: 6px 10px; }
   header nav button { padding: 4px 8px; font-size: .92rem; }
@@ -111,6 +115,10 @@ button.sans-cadre { background: transparent; border: 0; color: var(--ink); paddi
 #menuMoi { position: absolute; right: 0; top: 100%; z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); min-width: 220px; display: flex; flex-direction: column; padding: 4px; }
 #menuMoi button { background: transparent; color: var(--ink); border: 0; text-align: left; font-weight: 500; padding: 10px 12px; }
 #menuMoi button:hover { background: var(--sel); }
+#menuMoi button small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; margin-top: 2px; }
+#menuMoi button small:empty { display: none; }
+#menuMoi label.case { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; font-size: .86rem; font-weight: 400; color: var(--ink); cursor: pointer; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 2px 0; }
+#menuMoi label.case input { margin-top: 2px; }
 .onglets { display: flex; gap: 6px; margin: 0 0 12px; flex-wrap: wrap; }
 .onglets button { flex: 0 0 auto; }
 .grands-boutons { display: grid; gap: 10px; }
@@ -246,3 +254,24 @@ a.bouton.secondaire { background: transparent; color: var(--accent); }
 .boutons.recharger { align-items: center; margin: 4px 0 12px; }
 .boutons.recharger .muted { font-size: .85em; flex: 1 1 200px; }
 .vignette-a-part { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+/* preuve du rattachement recto/verso et destination d'un document : texte blanc sur teintes foncées (contraste ≥ 4,5:1) */
+.preuve { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; margin: 8px 0; color: #fff; font-size: .92rem; }
+.preuve span { flex: 1 1 220px; }
+.preuve.vert { background: #1e6b3a; font-weight: 400; }
+.preuve.orange { background: #a14a07; font-weight: 700; }
+.preuve.rouge { background: #a1261c; font-weight: 700; }
+.preuve button.secondaire { color: #fff; border-color: #fff; background: transparent; }
+button.valider.vert { background: #1e6b3a; color: #fff; border-color: #1e6b3a; }
+button.valider.orange { background: #a14a07; color: #fff; border-color: #a14a07; }
+button.valider.rouge { background: #a1261c; color: #fff; border-color: #a1261c; }
+button.valider small { display: block; font-weight: 400; font-size: .82rem; opacity: .95; }
+.choix-cibles { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+button.cible { background: var(--card); color: var(--ink); border: 1px solid var(--line); font-weight: 500; }
+button.cible.choisi { color: #fff; }
+button.cible.choisi.vert { background: #1e6b3a; border-color: #1e6b3a; }
+button.cible.choisi.orange { background: #a14a07; border-color: #a14a07; }
+button.cible.choisi.rouge { background: #a1261c; border-color: #a1261c; }
+label.case.verifie { font-weight: 700; margin-top: 8px; }
+.extrait { cursor: zoom-in; max-height: 72px; }
+.extrait.grand { max-height: none; width: 100%; cursor: zoom-out; }
+#message button { margin-left: 8px; }

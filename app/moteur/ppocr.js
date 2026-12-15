@@ -179,6 +179,7 @@
           }
           r.delete();
         });
+        if (this.pause) await this.pause();   // laisse la page respirer entre deux lots de lignes
         const t = new this.ort.Tensor('float32', entree, [lot.length, 3, H, W]);
         const sortie = (await this.rec.run({ [this.rec.inputNames[0]]: t }))[this.rec.outputNames[0]];
         const [, T, C] = sortie.dims, p = sortie.data;
@@ -217,6 +218,7 @@
       const t0 = performance.now();
       const boites = await this.detecter(imgBGR);
       const t1 = performance.now();
+      if (this.pause) await this.pause();
       const decoupes = boites.map(b => this._decouper(imgBGR, b));
       const rec = decoupes.length ? await this.reconnaitre(decoupes) : [];
       decoupes.forEach(m => m.delete());

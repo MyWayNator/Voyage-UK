@@ -160,10 +160,27 @@ function afficher(nom, params = {}) {
 }
 document.querySelectorAll('header nav button').forEach(b => b.addEventListener('click', () => afficher(b.dataset.vue)));
 $('#btnAide').addEventListener('click', () => afficher('aide', { retour: vueCourante }));
-$('#btnMoi').addEventListener('click', e => { e.stopPropagation(); const m = $('#menuMoi'); m.classList.toggle('hidden'); $('#btnMoi').setAttribute('aria-expanded', String(!m.classList.contains('hidden'))); });
+$('#btnMoi').addEventListener('click', e => {
+  e.stopPropagation(); const m = $('#menuMoi'); m.classList.toggle('hidden'); $('#btnMoi').setAttribute('aria-expanded', String(!m.classList.contains('hidden')));
+  if (!m.classList.contains('hidden')) majMenuMoi();
+});
 document.addEventListener('click', e => { if (!e.target.closest('.moi')) $('#menuMoi').classList.add('hidden'); });
+/** Menu de la pastille : heure du dernier chargement des données, case des moteurs de lecture (même réglage que dans Réglages). */
+function majMenuMoi() {
+  $('#menuHeure').textContent = base && base.chargeLe ? `dernière : ${quandCharge()}` : '';
+  const lab = $('#menuMoteurs'), k = lab.querySelector('input');
+  Mo.etat().then(e => { lab.classList.toggle('hidden', !e); if (e) k.checked = !!e.garde; }, () => lab.classList.add('hidden'));
+}
+$('#menuMoteurs input').addEventListener('change', async e => {
+  const k = e.target;
+  $('#menuMoi').classList.add('hidden');
+  if (k.checked) { if (await agir('Téléchargement des moteurs de lecture (≈ 32 Mo)…', () => Mo.garder())) message('Moteurs de lecture gardés sur cet appareil.'); else k.checked = false; }
+  else if (await agir('Suppression…', () => Mo.oublier())) message('Moteurs de lecture supprimés de cet appareil.');
+  if (vueCourante && vueCourante.nom === 'reglages') afficher('reglages', vueCourante.params);
+});
 $('#menuMoi').addEventListener('click', async e => {
-  const a = e.target.closest('button') && e.target.closest('button').dataset.action;
+  if (!e.target.closest('button')) return;   // la case des moteurs garde le menu ouvert jusqu'au changement
+  const a = e.target.closest('button').dataset.action;
   $('#menuMoi').classList.add('hidden');
   if (a === 'compte') afficher('reglages', { ancre: 'compte' });
   if (a === 'actualiser') rechargerDonnees();
@@ -172,6 +189,12 @@ $('#menuMoi').addEventListener('click', async e => {
 
 // ---------- recharger les données (travail des collègues) ----------
 const heureCharge = () => base && base.chargeLe ? base.chargeLe.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '?';
+/** « aujourd'hui à 14:32 », « hier à 18:05 » ou « le 12/12 à 09:10 ». */
+function quandCharge() {
+  const d = base && base.chargeLe; if (!d) return '?';
+  const jour = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), ecart = Math.round((jour(new Date()) - jour(d)) / 864e5);
+  return `${ecart === 0 ? 'aujourd\'hui' : ecart === 1 ? 'hier' : 'le ' + d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} à ${heureCharge()}`;
+}
 async function rechargerDonnees(silencieux = false) {
   const ok = silencieux
     ? await base.recharger().then(() => true, e => { console.warn('Rechargement automatique impossible', e); return false; })
@@ -1497,6 +1520,8 @@ function formIdentite(lu) {
     return h('div', { class: 'champ' }, point, h('div', {}, h('label', {}, lib), i, f.note ? h('div', { class: 'note' }, f.note) : null, ex));
   });
   return {
+    /** Valeurs telles que saisies (sans contrôle) : servent à recalculer l'élève proposé pendant la correction. */
+    valeurs: () => ({ format: format.value, piece: piece.value, ...Object.fromEntries(Object.entries(entrees).map(([k, i]) => [k, i.value.trim()])) }),
     bloc: h('div', {}, h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Type'), piece), h('div', {}, h('label', {}, 'Format'), format)), h('div', { class: 'grille' }, blocs)),
     /** Valeurs validées par le prof : un champ rempli devient vert, un champ vide reste rouge. L'état de lecture est gardé pour mémoire. */
     lire: () => {
@@ -1514,11 +1539,6 @@ function formIdentite(lu) {
 }
 
 function signature() { return { validePar: base.id, valideLe: new Date().toISOString() }; }
-function archiver(p, cleDoc) {
-  if (!p[cleDoc]) return;
-  p.archives = p.archives || [];
-  p.archives.push({ type: cleDoc, le: new Date().toISOString(), par: base.id, donnees: p[cleDoc] });
-}
 
 // =====================================================================
 // Fiche d'un voyageur (avec dépôt par élève)
@@ -1623,7 +1643,7 @@ VUES.fiche = (c, { id, brouillon }) => {
       h('label', { class: 'case' }, deuxNoms, 'Le livret montre la filiation : le nom de l\'enfant et celui du parent signataire y figurent'),
       h('div', { class: 'boutons serres' },
         h('button', { class: 'secondaire', onclick: () => { p.livret = { deuxNoms: deuxNoms.checked, ...signature() }; sauver('livret de famille reçu'); } }, p.livret ? 'Mettre à jour' : 'Livret reçu'),
-        p.livret ? h('button', { class: 'danger', onclick: () => { archiver(p, 'livret'); p.livret = null; sauver('livret retiré'); } }, 'Retirer') : null)));
+        p.livret ? h('button', { class: 'danger', onclick: () => { p.livret = null; sauver('livret retiré'); } }, 'Retirer') : null)));
     ap(c, sectionSante(p, sauver));
     ap(c, sectionContacts(p));
   } else {
@@ -1725,15 +1745,18 @@ function comparer(type, a, b, reco) {
     const fond = h('div', { id: 'choix' });
     const fin = r => { fond.remove(); ok(r); };
     const col = (x, k) => h('td', { class: reco.choix === k ? 'recommande' : '' }, x);
+    // deux pièces d'identité différentes peuvent être légitimes (double nationalité) ; pas deux AST ni deux CEAM
+    const deuxPossibles = type === 'identite' || PARENTS.includes(type);
     ap(fond, h('div', { class: 'carte' },
-      h('h2', {}, `Deux ${type === 'ast' ? 'AST' : type === 'ceam' ? 'CEAM' : PARENTS.includes(type) ? 'pièces pour ' + (type === 'tuteur' ? 'l\'autre responsable' : type === 'mere' ? 'la mère' : 'le père') : SORTES[type] + 's'} pour ce dossier : laquelle retenir ?`),
-      h('p', { class: 'hint' }, 'Les deux sont gardées. Seule la retenue compte pour les contrôles et les documents officiels ; vous pourrez changer d\'avis dans le dossier.'),
-      h('table', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Retenue jusqu\'ici'), h('th', {}, 'Nouvelle')),
+      h('h2', {}, `Déjà ${type === 'ast' ? 'une AST' : type === 'ceam' ? 'une CEAM' : PARENTS.includes(type) ? 'une pièce pour ' + (type === 'tuteur' ? 'l\'autre responsable' : type === 'mere' ? 'la mère' : 'le père') : 'une ' + SORTES[type]} dans ce dossier`),
+      h('p', { class: 'hint' }, 'Remplacer efface les données de l\'ancienne : seule la nouvelle est gardée.' + (deuxPossibles ? ' « Garder les deux » sert à une seconde nationalité (CNI française et passeport étranger, par exemple) : la retenue compte pour les documents officiels.' : '')),
+      h('table', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Dans le dossier'), h('th', {}, 'Nouvelle')),
         LIGNES_COMPARAISON[type].map(([lib, f]) => h('tr', {}, h('td', {}, lib), col(f(a) || '—', 'a'), col(f(b) || '—', 'b')))),
-      h('div', { class: 'bandeau vert' }, `Proposition de l'appli : retenir ${reco.choix === 'b' ? 'la nouvelle' : 'celle d\'avant'} — ${reco.raison}.`),
+      h('div', { class: 'bandeau vert' }, `Proposition de l'appli : ${reco.choix === 'b' ? 'remplacer par la nouvelle' : 'garder celle du dossier'} — ${reco.raison}.`),
       h('div', { class: 'boutons' },
-        h('button', { class: reco.choix === 'b' ? '' : 'secondaire', onclick: () => fin('b') }, 'Retenir la nouvelle'),
-        h('button', { class: reco.choix === 'a' ? '' : 'secondaire', onclick: () => fin('a') }, 'Garder celle d\'avant'),
+        h('button', { class: reco.choix === 'b' ? '' : 'secondaire', onclick: () => fin('remplacer') }, 'Remplacer par la nouvelle', h('small', {}, 'l\'ancienne est effacée')),
+        h('button', { class: reco.choix === 'a' ? '' : 'secondaire', onclick: () => fin('garder') }, 'Garder celle du dossier', h('small', {}, 'la nouvelle n\'est pas enregistrée')),
+        deuxPossibles ? h('button', { class: 'secondaire', onclick: () => fin('deux') }, 'Garder les deux', h('small', {}, 'autre nationalité')) : null,
         h('button', { class: 'danger', onclick: () => fin(null) }, 'Annuler'))));
     document.body.append(fond);
   });
@@ -1751,8 +1774,10 @@ async function deposer(p, type, val) {
   const reco = Pi.recommander(type, p[type], nouvelle, p, base.voyage);
   const choix = await comparer(type, p[type], nouvelle, reco);
   if (!choix) return null;
-  Pi.ajouter(p, type, nouvelle, choix === 'b');
-  return choix === 'b' ? 'retenue à la place de la précédente (gardée)' : 'gardée parmi les autres pièces reçues';
+  if (choix === 'garder') return 'non enregistrée (celle du dossier est gardée)';
+  if (choix === 'remplacer') { Pi.remplacer(p, type, nouvelle); return 'enregistrée à la place de la précédente (effacée)'; }
+  Pi.ajouter(p, type, nouvelle, reco.choix === 'b');
+  return reco.choix === 'b' ? 'retenue, la précédente gardée aussi (autre nationalité)' : 'gardée en plus de la retenue (autre nationalité)';
 }
 /** Après le dépôt : le dossier suit la pièce d'identité retenue ; la pièce du parent suit le signataire de l'AST. */
 function apresDepot(p, type) {
@@ -1958,7 +1983,8 @@ function capturer(mode, zone, eleve, rendu = afficherCartes) {
     const ok = await agir('Lecture…', async () => {
       for (const [i, u] of unites.entries()) {
         const t0 = performance.now();
-        await L.analyser(u, t => attente(`${t}`, i, unites.length));
+        const quoi = `${u.source === 'PDF' ? 'Page' : 'Photo'} ${i + 1}/${unites.length}`;
+        await L.analyser(u, (t, part = 0) => attente(/^Chargement/.test(t) ? `${t} (avant la ${quoi.toLowerCase()})` : `${quoi} : ${t}`, i + part, unites.length));
         u.duree = Math.round(performance.now() - t0);   // temps de lecture (mode test de lecture)
       }
       return true;
@@ -2035,49 +2061,260 @@ function resoudre(valeur, lecture) {
   return { p, annuaire };
 }
 
-function carte(piece, zone, eleveFixe) {
-  const nouveau = zone.dataset.nouveau === '1';
-  const images = () => piece.unites.map(u => L.vignette(u, 2000));
-  const finir = () => { piece.unites.forEach(u => { u.traitee = true; u.canvas = null; u.lignes = null; }); afficherCartes(zone, eleveFixe && base.personnes.get(eleveFixe.id)); };
-  const apres = p => { finir(); if (eleveFixe || nouveau) afficher('fiche', { id: p.id }); };
-  const boutonDiag = () => h('div', { class: 'boutons serres', style: 'margin-top:6px' }, h('button', { class: 'petit secondaire', onclick: () => {
-    montrerDiagnostic(L.diagnostic(piece, resultatLecture(piece)));
-  } }, 'Diagnostic de lecture (sans donnée personnelle)'));
-  const vign = h('div', { class: 'vignettes' }, piece.unites.map(u => {
-    const cv = L.vignette(u); cv.title = 'Appuyer pour agrandir'; cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv;
-  }));
-  const div = h('div', { class: 'carte' });
-  if (piece.douteuse) ap(div, h('div', { class: 'bandeau orange' }, 'Une image a été jointe à cette pièce sans preuve (ni numéro, ni nom, ni date) : est-ce bien son autre face ? ',
-    h('button', { class: 'petit secondaire', onclick: () => { separer(piece.douteuse); afficherCartes(zone, eleveFixe); } }, 'Non, c\'est un autre document')));
+// ---------- cartes de dépôt : une carte par document (dossier, lot, mode test) ----------
+// Chaque document reste une carte de la liste, avec ses cases, l'extrait de la photo sous chaque case,
+// la destination proposée (vert : sûre ; orange : à confirmer ; rouge : à choisir) et un seul bouton « Valider ».
+const LIBELLE_PLACE = { identite: 'sa propre pièce', mere: 'pièce de la mère', pere: 'pièce du père', tuteur: 'pièce de l\'autre responsable' };
+const PLACE_COURTE = { identite: 'sa pièce', mere: 'mère', pere: 'père', tuteur: 'autre responsable' };
+const naissanceDe = p => (p.identite ? p.identite.naissance : p.naissance) || '';
+const nomsDossier = p => [p.nom, p.identite && p.identite.nom, p.identite && sansPrefixeUsage(p.identite.nomUsage)].filter(Boolean).map(cle);
+const prenomDossier = p => cle(p.identite ? premierPrenom(p.identite.prenoms) : premierPrenom(p.prenom));
+const libelleDossier = p => `${p.nom} ${p.prenom}${p.classe ? ' · ' + p.classe : p.statut === 'adulte' ? ' · adulte' : ''}${naissanceDe(p) ? ' · né(e) le ' + fr(naissanceDe(p)) : ''}`;
+const libelleAnnuaireCourt = e => `${e.nom} ${e.prenom} · ${e.classe} · à inscrire`;
+const placeDeQualite = q => /m.re/i.test(q || '') ? 'mere' : /p.re/i.test(q || '') ? 'pere' : q ? 'tuteur' : null;
+const placeDeSexe = sx => sx === 'F' ? 'mere' : sx === 'M' ? 'pere' : null;
 
-  const lu = piece.mrz ? L.lirePiece(piece) : null;
-  // proposition : l'élève du dossier ouvert ; sinon un dossier existant ; sinon un seul élève de l'annuaire au nom proche
-  let valeur = eleveFixe ? eleveFixe.id : '';
-  if (!valeur && lu) {
-    const v = proposerVoyageur(lu);
-    if (v) valeur = v.id;
-    else {
-      const parNom = P.candidats(base.annuaire, lu.champs.nom.valeur, lu.champs.prenoms.valeur, lu.champs.naissance.valeur).filter(e => P.proche(e.nom, lu.champs.nom.valeur));
-      if (parNom.length === 1) valeur = 'a:' + parNom[0].id;
+/** Dossiers (et élèves de l'annuaire) d'une personne d'après nom, prénoms, naissance : { surs, proches, annuaire }. */
+function correspondances(nom, prenoms, naissance, { eleves = false } = {}) {
+  const n = cle(sansPrefixeUsage(nom)), pr = cle(premierPrenom(prenoms));
+  if (!n) return { surs: [], proches: [], annuaire: [] };
+  const base0 = (eleves ? voyageurs().filter(p => p.statut === 'eleve') : dossiers());
+  const memeNaiss = p => naissance && naissanceDe(p) === naissance;
+  const surs = base0.filter(p => memeNaiss(p) && nomsDossier(p).includes(n) && (!pr || prenomDossier(p) === pr));
+  const proches = surs.length ? [] : base0.filter(p => (memeNaiss(p) || !naissance) && (nomsDossier(p).some(x => P.proche(x, n))) && (!pr || P.proche(prenomDossier(p), pr)));
+  const actif = e => { const d = e.dossier && base.personnes.get(e.dossier); return d && !d.desiste; };
+  const annuaire = surs.length || proches.length ? [] : P.candidats(base.annuaire, nom, prenoms, naissance).filter(e => !actif(e) && P.proche(e.nom, nom));
+  return { surs, proches, annuaire };
+}
+
+/** Parents : l'adulte de la pièce parmi les responsables de l'ENT, puis parmi les signataires d'AST. [{ p, place, source }] */
+function parentsDe(v) {
+  const noms = nomsPiece(v).map(cle), pr = cle(premierPrenom(v.prenoms));
+  if (!noms.length || !pr) return [];
+  const res = new Map();
+  for (const p of voyageurs().filter(x => x.statut === 'eleve')) {
+    const e = entreeDe(p);
+    for (const k of (e && e.contacts) || []) {
+      if ((noms.includes(cle(k.nom)) || noms.includes(cle(sansPrefixeUsage(k.nom)))) && cle(premierPrenom(k.prenom)) === pr)
+        res.set(p.id, { p, place: ['mere', 'pere', 'tuteur'].includes(k.lien) ? k.lien : null, source: 'ENT', autre: k.lien === 'autre' });
+    }
+    for (const a of [p.ast, ...Pi.autres(p, 'ast')].filter(Boolean)) {
+      if (nomsSignataire(a).some(x => noms.includes(cle(x))) && cle(premierPrenom(a.signatairePrenoms)) === pr) {
+        const r = res.get(p.id);
+        if (r) { r.ast = true; if (!r.place) r.place = placeDeQualite(a.qualite); }
+        else res.set(p.id, { p, place: placeDeQualite(a.qualite), source: 'AST' });
+      }
     }
   }
-  // pièce d'un adulte arrivée seule : l'enfant dont l'AST nomme ce parent, sinon un élève du même nom
-  let motifParent = null;
-  if (!valeur && lu && estAdulteNe(lu.champs.naissance.valeur)) {
-    const n = cle(lu.champs.nom.valeur), eleves = voyageurs().filter(p => p.statut === 'eleve');
-    // noms de l'adulte : naissance et usage (« ép. … ») s'il est imprimé
-    const noms = nomsPiece({ nom: lu.champs.nom.valeur, nomUsage: (lu.champs.nomUsage || {}).valeur }).map(cle);
-    const parAst = eleves.filter(p => [p.ast, ...Pi.autres(p, 'ast')].some(a => a && nomsSignataire(a).some(x => noms.includes(cle(x)))));
-    const parNomFamille = eleves.filter(p => noms.includes(cle(p.nom)) || (p.identite && noms.includes(cle(p.identite.nom))));
-    if (parAst.length === 1) { valeur = parAst[0].id; motifParent = `Pièce d'un adulte : ${lu.champs.nom.valeur} est le signataire de l'AST de ${nomComplet(parAst[0])}. Proposée comme pièce de son parent.`; }
-    else if (parNomFamille.length === 1) { valeur = parNomFamille[0].id; motifParent = `Pièce d'un adulte, même nom que ${nomComplet(parNomFamille[0])} : proposée comme pièce de son parent. Vérifiez.`; }
-    else if (parNomFamille.length > 1) motifParent = `Pièce d'un adulte. Élèves du même nom : ${parNomFamille.map(nomComplet).join(', ')}. Choisissez l'enfant concerné.`;
-  }
-  const choix = listeVoyageurs(lu, valeur);
+  return [...res.values()].map(r => ({ ...r, place: r.place || placeDeSexe(v.sexe) }));
+}
 
-  if (!lu) {
+/**
+ * Destination proposée d'un document validé : { niveau, raison, cibles: [{ v, lib, place }], choix: [{ v, lib }], placeAChoisir, plusieurs }.
+ * v = id d'un dossier, 'a:<id>' (élève de l'annuaire à inscrire) ; place = identite | mere | pere | tuteur (pièces) ou null.
+ */
+function destination(sorte, v, eleveFixe) {
+  const d = { niveau: 'rouge', raison: '', cibles: [], choix: [], placeAChoisir: sorte === 'piece', plusieurs: false };
+  const dossierChoix = p => ({ v: p.id, lib: libelleDossier(p) }), annChoix = e => ({ v: 'a:' + e.id, lib: libelleAnnuaireCourt(e) });
+  if (sorte === 'piece') {
+    const adulte = estAdulteNe(v.naissance);
+    if (eleveFixe) {
+      const ref = base.personnes.get(eleveFixe.id) || eleveFixe;
+      const lib = libelleDossier(ref);
+      const sienne = nomsPiece(v).map(cle).some(n => nomsDossier(ref).some(x => P.proche(x, n))) && (!naissanceDe(ref) || naissanceDe(ref) === v.naissance) && !(adulte && ref.statut === 'eleve');
+      if (sienne || ref.statut === 'adulte') return { ...d, niveau: sienne ? 'vert' : 'orange', raison: sienne ? 'pièce de ce dossier' : 'nom ou date de naissance différents du dossier : vérifier', cibles: [{ v: ref.id, lib, place: 'identite' }] };
+      const par = parentsDe(v).find(x => x.p.id === ref.id);
+      const place = par ? par.place : placeDeSexe(v.sexe);
+      const sur = par && par.place && !par.autre;
+      return { ...d, niveau: sur ? 'vert' : place ? 'orange' : 'rouge', cibles: [{ v: ref.id, lib, place }],
+        raison: sur ? `pièce d'un parent, retrouvé ${par.source === 'ENT' ? 'parmi les responsables de l\'ENT' : 'comme signataire de l\'AST'}` : place ? 'pièce d\'un adulte : place déduite du sexe, à confirmer' : 'pièce d\'un adulte : choisir mère, père ou autre responsable' };
+    }
+    const c = correspondances(v.nom, v.prenoms, v.naissance);
+    if (c.surs.length === 1) return { ...d, niveau: 'vert', raison: 'même nom, même prénom, même date de naissance', cibles: [{ v: c.surs[0].id, lib: libelleDossier(c.surs[0]), place: 'identite' }] };
+    if (!adulte || c.surs.length || c.proches.length) {
+      const l = c.surs.length ? c.surs : c.proches;
+      if (l.length) return { ...d, niveau: 'orange', raison: l.length > 1 ? 'plusieurs dossiers possibles' : 'nom ou prénom proche : vérifier', cibles: l.length === 1 ? [{ v: l[0].id, lib: libelleDossier(l[0]), place: 'identite' }] : [], choix: l.map(dossierChoix) };
+      if (c.annuaire.length) return { ...d, niveau: 'orange', raison: c.annuaire.length > 1 ? 'élèves de l\'annuaire possibles, pas encore inscrits' : 'élève de l\'annuaire, pas encore inscrit : il sera inscrit', cibles: c.annuaire.length === 1 ? [{ v: 'a:' + c.annuaire[0].id, lib: libelleAnnuaireCourt(c.annuaire[0]), place: 'identite' }] : [], choix: c.annuaire.map(annChoix) };
+      if (!adulte) return { ...d, raison: 'aucun dossier ni élève de l\'annuaire avec ce nom et cette date de naissance : choisir', choix: [] };
+    }
+    // adulte sans dossier à son nom : pièce d'un parent
+    const pars = parentsDe(v);
+    if (pars.length > 1) return { ...d, niveau: 'orange', plusieurs: true, raison: `parent de ${pars.length} élèves du voyage : la même pièce est rangée dans chaque dossier coché`, cibles: pars.map(x => ({ v: x.p.id, lib: libelleDossier(x.p), place: x.place })) };
+    if (pars.length === 1) {
+      const x = pars[0], sur = x.place && !x.autre;
+      return { ...d, niveau: sur ? 'vert' : 'orange', cibles: [{ v: x.p.id, lib: libelleDossier(x.p), place: x.place }],
+        raison: x.autre ? 'contact « autre » dans l\'ENT (grand-parent, proche…) : choisir la place' : sur ? `parent retrouvé ${x.source === 'ENT' ? 'parmi les responsables de l\'ENT' + (x.ast ? ' et signataire de l\'AST' : '') : 'comme signataire de l\'AST'}` : 'parent retrouvé, place inconnue : choisir' };
+    }
+    const n = nomsPiece(v).map(cle);
+    const famille = voyageurs().filter(p => p.statut === 'eleve' && nomsDossier(p).some(x => n.includes(x)));
+    if (famille.length) return { ...d, niveau: 'orange', raison: 'adulte du même nom de famille qu\'un élève (ni dans l\'ENT, ni signataire d\'AST) : vérifier que c\'est bien un parent', cibles: famille.length === 1 ? [{ v: famille[0].id, lib: libelleDossier(famille[0]), place: placeDeSexe(v.sexe) }] : [], choix: famille.map(dossierChoix) };
+    return { ...d, raison: 'pièce d\'un adulte, introuvable dans l\'ENT et les AST : choisir l\'élève et la place', choix: [] };
+  }
+  // AST (l'enfant) et CEAM (le titulaire)
+  if (eleveFixe) { const ref = base.personnes.get(eleveFixe.id) || eleveFixe; return { ...d, niveau: 'vert', raison: 'document de ce dossier', cibles: [{ v: ref.id, lib: libelleDossier(ref), place: null }], placeAChoisir: false }; }
+  const c = correspondances(v.nom, v.prenoms, v.naissance, { eleves: sorte === 'ast' });
+  const r = { ...d, placeAChoisir: false };
+  if (c.surs.length === 1) return { ...r, niveau: 'vert', raison: 'même nom, même prénom, même date de naissance', cibles: [{ v: c.surs[0].id, lib: libelleDossier(c.surs[0]), place: null }] };
+  const l = c.surs.length ? c.surs : c.proches;
+  if (l.length) return { ...r, niveau: 'orange', raison: l.length > 1 ? 'plusieurs dossiers possibles' : (v.naissance ? 'nom ou prénom proche : vérifier' : 'date de naissance non saisie : vérifier'), cibles: l.length === 1 ? [{ v: l[0].id, lib: libelleDossier(l[0]), place: null }] : [], choix: l.map(dossierChoix) };
+  if (c.annuaire.length) return { ...r, niveau: 'orange', raison: 'élève de l\'annuaire, pas encore inscrit : il sera inscrit', cibles: c.annuaire.length === 1 ? [{ v: 'a:' + c.annuaire[0].id, lib: libelleAnnuaireCourt(c.annuaire[0]), place: null }] : [], choix: c.annuaire.map(annChoix) };
+  return { ...r, raison: v.nom ? 'aucun dossier avec ce nom et cette date de naissance : choisir' : 'saisir le nom et la date de naissance' + (sorte === 'ast' ? ' de l\'enfant' : '') + ', ou choisir l\'élève', choix: [] };
+}
+
+/** Bandeau : pourquoi les deux faces ont été réunies (vert, orange, rouge), avec « Ce n'est pas la même pièce ». */
+function blocRattachement(piece, refaire) {
+  const r = piece.rattachement;
+  if (!r || piece.unites.length < 2) return { bloc: null, rouge: false };
+  const preuves = r.preuves.map(k => L.LIBELLE_PREUVE[k]).join(', ');
+  const texte = r.aussi && r.aussi.length ? `Ce verso correspond aussi à la carte de ${r.aussi.join(', ')} : vérifier sur la pièce que c'est la bonne.`
+    : !r.preuves.length ? 'Recto et verso rattachés SANS preuve écrite (seulement parce que la photo suit le recto) : vérifier sur la pièce.'
+    : r.niveau === 'orange' ? `Recto et verso rattachés par une seule preuve (${preuves}) : vérifier sur la pièce.`
+    : `Recto et verso rattachés : ${preuves}.`;
+  return { rouge: r.niveau === 'rouge', bloc: h('div', { class: 'preuve ' + r.niveau }, h('span', {}, texte),
+    h('button', { class: 'petit secondaire', onclick: () => { separer(r.unite); refaire(); } }, 'Ce n\'est pas la même pièce')) };
+}
+
+/** Champs d'une AST dans sa carte, avec l'extrait de la photo sous chaque case. Manuscrite : rien n'est deviné. */
+const CHAMPS_AST = [['enfantNom', 'Nom de l\'enfant'], ['enfantPrenoms', 'Prénoms de l\'enfant'], ['enfantNaissance', 'Enfant né(e) le', 'date'],
+  ['signataireNom', 'Nom du parent signataire'], ['signataireNomUsage', 'Nom d\'usage du parent (s\'il est rempli)'], ['signatairePrenoms', 'Prénoms du parent signataire'], ['signataireNaissance', 'Parent né(e) le', 'date'],
+  ['qualite', 'Qualité du signataire (case cochée)', 'qualite'], ['telephone', 'Téléphone du parent (contact d\'urgence)'], ['courriel', 'Courriel du parent'],
+  ['finValidite', 'Sortie autorisée jusqu\'au', 'date'], ['dateSignature', 'Date de signature', 'date'], ['signee', 'Le formulaire est signé', 'case'],
+  ['pieceType', 'Partie 5 : type de document (case cochée)', 'type'], ['pieceDelivrance', 'Partie 5 : délivré(e) le', 'date']];
+const CHAMPS_CEAM = [['nom', 'Nom (case 3)'], ['prenoms', 'Prénoms (case 4)'], ['naissance', 'Date de naissance (case 5)', 'date'], ['expiration', 'Date d\'expiration (case 9)', 'date'], ['provisoire', 'Certificat provisoire de remplacement (CPR) au lieu de la carte', 'case']];
+function formDocument(sorte, lecture) {
+  const champs = sorte === 'ast' ? CHAMPS_AST : CHAMPS_CEAM;
+  const lus = sorte === 'ast' ? (lecture && lecture.imprimee ? lecture.champs : {}) : (lecture || {});
+  const ex = sorte === 'ast' ? (extraitsAst(lecture) || {}) : Object.fromEntries(Object.entries((lecture && lecture.zones) || {}).map(([k, l]) => [k, L.extraitLigne(l)]).filter(([, x]) => x));
+  const entrees = {}, points = {}, notes = {};
+  const blocs = champs.map(([k, lib, t]) => {
+    let i;
+    if (t === 'date') i = champDate(lus[k] || '');
+    else if (t === 'case') i = h('input', { type: 'checkbox' });
+    else if (t === 'qualite') i = h('select', {}, ['', 'mère', 'père', 'tuteur ou tutrice', 'autre titulaire de l\'autorité parentale'].map(q => h('option', { value: q }, q || '—')));
+    else if (t === 'type') i = h('select', {}, [['', '—'], ['cni', 'Carte nationale d\'identité'], ['passeport', 'Passeport'], ['autre', 'Autre']].map(([v, x]) => h('option', { value: v }, x)));
+    else i = h('input', { type: k === 'telephone' ? 'tel' : k === 'courriel' ? 'email' : 'text', value: lus[k] || '' });
+    entrees[k] = i;
+    points[k] = pt(lus[k] ? 'orange' : 'gris'); notes[k] = h('div', { class: 'note' });
+    const extrait = ex[k] ? (() => { const cv = ex[k]; cv.title = 'Toucher pour agrandir'; cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv; })() : null;
+    if (t === 'case') return h('div', { class: 'champ' }, points[k], h('div', {}, h('label', { class: 'case' }, i, lib), extrait));
+    return h('div', { class: 'champ' }, points[k], h('div', {}, h('label', {}, lib), i, notes[k], extrait));
+  });
+  const valeurs = () => Object.fromEntries(Object.entries(entrees).map(([k, i]) => [k, i.type === 'checkbox' ? i.checked : String(i.value || '').trim()]));
+  const bandeau = sorte === 'ast' && lecture
+    ? (lecture.imprimee ? h('div', { class: 'bandeau vert' }, `AST remplie en ligne : ${lecture.plausibles} champ(s) clé(s) lus sur ${lecture.total}. Vérifiez chaque case sur l'extrait, en particulier la date de fin et la case cochée.`)
+      : h('div', { class: 'bandeau orange' }, 'AST manuscrite : l\'écriture n\'est pas lue. Recopiez chaque case d\'après l\'extrait de la photo affiché dessous.'))
+    : sorte === 'ceam' && lecture ? h('div', { class: 'bandeau vert' }, 'CEAM lue : vérifiez chaque case sur l\'extrait. Aucun numéro n\'est gardé.') : null;
+  return {
+    bloc: h('div', {}, bandeau, h('div', { class: Object.keys(ex).length ? 'ast-extraits' : 'grille' }, blocs)),
+    valeurs, lus, entrees, extraitsTrouves: Object.keys(ex),
+    /** Comparaison avec les pièces du dossier choisi : points et notes de chaque case. */
+    comparer(p) {
+      const v = valeurs();
+      let cmp = { etats: {}, notes: {} };
+      if (p && sorte === 'ast') {
+        const noms = [v.signataireNom, sansPrefixeUsage(v.signataireNomUsage)].map(cle).filter(Boolean);
+        const parLu = PARENTS.map(t => p[t]).find(x => x && nomsPiece(x).some(n => noms.includes(cle(n))));
+        cmp = D.comparerAst(v, p.identite, parLu || null);
+      } else if (p && sorte === 'ceam') cmp = D.comparerCeam(v, p.identite);
+      for (const [k] of champs) {
+        const plein = typeof v[k] === 'boolean' ? v[k] : !!v[k];
+        points[k].className = 'pt ' + (cmp.etats[k] || (plein ? (entrees[k].dataset.modifie ? 'vert' : (lus[k] ? 'orange' : 'vert')) : 'gris'));
+        notes[k].textContent = p ? (cmp.notes[k] || '') : '';
+      }
+      return cmp;
+    },
+    /** Cases vides complétées d'après les pièces du dossier (en orange, à vérifier sur l'extrait). */
+    completer(p) {
+      if (!p) return 0;
+      const id = p.identite || {}, sg = signataire(p), par = (sg && sg.piece) || p.mere || p.pere || p.tuteur || {};
+      const typePar = PARENTS.find(t => p[t] === par);
+      const depuis = sorte === 'ast'
+        ? { enfantNom: id.nom || p.nom, enfantPrenoms: id.prenoms || p.prenom, enfantNaissance: naissanceDe(p), signataireNom: par.nom, signatairePrenoms: par.prenoms, signataireNomUsage: sansPrefixeUsage(par.nomUsage),
+          signataireNaissance: par.naissance, qualite: typePar === 'mere' ? 'mère' : typePar === 'pere' ? 'père' : typePar === 'tuteur' ? 'tuteur ou tutrice' : '' }
+        : { nom: id.nom || p.nom, prenoms: id.prenoms || p.prenom, naissance: naissanceDe(p) };
+      let n = 0;
+      for (const [k, x] of Object.entries(depuis)) {
+        const i = entrees[k];
+        if (!i || !x || i.type === 'checkbox' || String(i.value || '').trim()) continue;
+        i.value = x; n++;
+        points[k].className = 'pt orange';
+        notes[k].textContent = 'repris du dossier : vérifier sur l\'extrait';
+      }
+      return n;
+    },
+    lire() {
+      const v = valeurs();
+      if (sorte === 'ceam' && !v.expiration) throw new Error('La date d\'expiration de la CEAM est obligatoire.');
+      if (sorte === 'ast' && v.dateSignature && v.finValidite) {
+        const max = new Date(v.dateSignature + 'T00:00:00Z'); max.setUTCFullYear(max.getUTCFullYear() + 1);
+        if (v.finValidite > max.toISOString().slice(0, 10) && !confirm('La durée dépasse un an après la signature, ce que le Cerfa interdit. Enregistrer quand même ?')) throw new Error('Enregistrement annulé.');
+      }
+      // cases facultatives vides : non enregistrées
+      for (const k of ['enfantNaissance', 'signataireNaissance']) if (!v[k]) delete v[k];
+      if (sorte === 'ast' && lecture) v.lue = lecture.imprimee ? 'imprimée' : 'manuscrite';
+      return v;
+    }
+  };
+}
+
+/** Images dont les données sont gardées un moment après validation (pour « Annuler »), puis effacées de la mémoire. */
+function oublierImages(piece, delai = 0) {
+  setTimeout(() => piece.unites.forEach(u => { if (u.traitee) { u.canvas = null; u.lignes = null; } }), delai);
+}
+
+/**
+ * Carte d'un document. eleveFixe : dossier ouvert (destination imposée). test : mode test de lecture (rien n'est enregistré).
+ */
+function carte(piece, zone, eleveFixe, { test = false } = {}) {
+  const nouveau = zone.dataset.nouveau === '1';
+  const refaire = () => (test ? afficherCartesTest(zone) : afficherCartes(zone, eleveFixe && base.personnes.get(eleveFixe.id)));
+  const debut = Date.now();
+  const resultat = resultatLecture(piece);
+  const lu = piece.mrz ? L.lirePiece(piece) : null, lignes = piece.unites.flatMap(u => u.lignes || []);
+  let sorte = lu ? 'piece' : D.estAst(lignes) ? 'ast' : D.estCeam(lignes) ? 'ceam' : 'inconnu';
+  const reconnue = sorte;
+  const lecture = sorte === 'ast' ? D.lireAst(lignes) : sorte === 'ceam' ? D.lireCeam(lignes) : null;
+  const typeLib = () => lu ? (TYPES_PIECE[lu.format] || lu.format) : sorte === 'ast' ? `AST (Cerfa 15646)${lecture ? (lecture.imprimee ? ', remplie en ligne' : ', manuscrite') : ''}` : sorte === 'ceam' ? 'CEAM' : 'Document non reconnu';
+  const images = () => piece.unites.map(u => L.vignette(u, 2000));
+  const finir = () => { piece.unites.forEach(u => { u.traitee = true; }); oublierImages(piece, test ? 0 : 20000); refaire(); };
+  const boutonDiag = () => h('div', { class: 'boutons serres', style: 'margin-top:6px' }, h('button', { class: 'petit secondaire', onclick: () => montrerDiagnostic(L.diagnostic(piece, resultat)) }, 'Diagnostic de lecture (sans donnée personnelle)'));
+  const vign = h('div', { class: 'vignettes' }, piece.unites.map(u => { const cv = L.vignette(u); cv.title = 'Appuyer pour agrandir'; cv.addEventListener('click', () => cv.classList.toggle('grand')); return cv; }));
+  const div = h('div', { class: 'carte' });
+  const titre = h('h3', {}, typeLib());
+  const ratt = blocRattachement(piece, refaire);
+  const corps = h('div'), destZone = h('div', { class: 'destination' }), actions = h('div');
+  ap(div, titre, vign, ratt.bloc, corps, destZone, actions, boutonDiag());
+
+  // ----- formulaire selon la sorte -----
+  let form = null;
+  const monter = () => {
+    titre.textContent = typeLib();
+    if (sorte === 'piece') form = formIdentite(lu);
+    else if (sorte === 'ast' || sorte === 'ceam') form = formDocument(sorte, sorte === reconnue ? lecture : null);
+    else form = null;
+    corps.replaceChildren(...(form ? [form.bloc] : [blocInconnu()]));
+    majDestination();
+  };
+  // destination recalculée pendant la saisie (après une courte pause), pas en quittant la case : un clic n'est jamais perdu
+  let pause = null;
+  corps.addEventListener('input', e => {
+    if (e.target.dataset) e.target.dataset.modifie = '1';
+    clearTimeout(pause); pause = setTimeout(() => { if (form) majDestination(); }, 350);
+  });
+  corps.addEventListener('change', e => { if (form && (e.target.tagName === 'SELECT' || e.target.type === 'checkbox')) majDestination(); });
+
+  // ----- document non reconnu : dire ce que c'est -----
+  function blocInconnu() {
+    if (test) {
+      const sorteT = h('select', {}, ['pièce d\'identité (MRZ non lue)', 'livret de famille', 'autre'].map(x => h('option', {}, x)));
+      return h('div', {}, h('p', { class: 'hint' }, 'Document non reconnu. Indiquez ce que c\'était (cela aide au réglage), ou saisissez-le comme une AST ou une CEAM.'),
+        h('label', {}, 'C\'était'), sorteT,
+        h('div', { class: 'boutons' }, h('button', { onclick: () => noterTest({ reconnu: { quoi: ['non reconnu : ' + sorteT.value] } }, 'non reconnu') }, 'Noter'),
+          h('button', { class: 'secondaire', onclick: () => { sorte = 'ast'; monter(); } }, 'C\'est une AST'),
+          h('button', { class: 'secondaire', onclick: () => { sorte = 'ceam'; monter(); } }, 'C\'est une CEAM')));
+    }
+    const choix = listeVoyageurs(null, eleveFixe ? eleveFixe.id : '');
     const pourDossier = async suite => {
-      if (choix.value.startsWith('__')) return message('Pour un document sans MRZ, choisissez un dossier ou un élève de l\'annuaire.', true);
       const r = resoudre(choix.value, null);
       if (!r) return;
       if (r.annuaire || !base.personnes.has(r.p.id) || r.p.desiste !== base.personnes.get(r.p.id).desiste) {
@@ -2086,89 +2323,207 @@ function carte(piece, zone, eleveFixe) {
       }
       suite(r.p);
     };
-    const lignes = piece.unites.flatMap(u => u.lignes || []);
-    const astLue = D.estAst(lignes) ? D.lireAst(lignes) : null;
-    const ceamLue = !astLue && D.estCeam(lignes) ? D.lireCeam(lignes) : null;
-    if (ceamLue && !eleveFixe && ceamLue.naissance) {
-      const c0 = dossiers().filter(p => (p.identite ? p.identite.naissance : p.naissance) === ceamLue.naissance && (P.proche(p.nom, ceamLue.nom) || (p.identite && P.proche(p.identite.nom, ceamLue.nom))));
-      if (c0.length === 1) choix.value = c0[0].id;
-    }
-    const titre = astLue ? `AST (Cerfa 15646) reconnue — ${astLue.imprimee ? 'remplie en ligne' : 'manuscrite'}` : ceamLue ? 'CEAM reconnue' : 'Document sans MRZ';
-    const boutonAst = eleveFixe
-      ? h('button', { class: astLue || !ceamLue ? '' : 'secondaire', onclick: () => pourDossier(p => { const im = images(), ex = extraitsAst(astLue); finir(); afficher('ast', { id: p.id, images: im, mode: 'nouvelle', lecture: astLue, extraits: ex }); }) }, astLue && astLue.imprimee ? 'C\'est l\'AST : vérifier la lecture' : 'C\'est l\'AST : la saisir')
-      : h('button', { class: 'secondaire', onclick: () => message('Les AST se saisissent depuis le dossier de l\'élève (Voyageurs, puis son nom) : le rattachement est ainsi sûr.', true) }, 'C\'est l\'AST');
-    ap(div, h('h3', {}, titre), vign,
-      h('p', { class: 'hint' }, astLue ? (eleveFixe ? 'Les champs lus seront comparés aux pièces du dossier.' : 'Une AST se saisit depuis le dossier de l\'élève.') : ceamLue ? 'Nom, prénoms, date de naissance et expiration lus ; aucun numéro n\'est gardé.' : 'Pas de bande MRZ lisible : AST, CEAM, livret de famille, ou pièce mal cadrée. Indiquez ce que c\'est.'),
+    return h('div', {}, h('p', { class: 'hint' }, 'Pas de bande MRZ lisible ni de document reconnu : livret de famille, pièce mal cadrée… Indiquez ce que c\'est.'),
       eleveFixe ? null : [h('label', {}, 'Élève concerné'), choix],
       h('div', { class: 'boutons' },
-        boutonAst,
-        h('button', { class: ceamLue ? '' : 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('ceam', { id: p.id, images: im, mode: 'nouvelle', lecture: ceamLue }); }) }, ceamLue ? 'C\'est la CEAM : vérifier la lecture' : 'C\'est la CEAM'),
+        h('button', { class: 'secondaire', onclick: () => { sorte = 'ast'; monter(); } }, 'C\'est l\'AST : la saisir'),
+        h('button', { class: 'secondaire', onclick: () => { sorte = 'ceam'; monter(); } }, 'C\'est la CEAM : la saisir'),
         h('button', { class: 'secondaire', onclick: () => pourDossier(async p => {
-          const q = structuredClone(base.personnes.get(p.id)); archiver(q, 'livret'); q.livret = { deuxNoms: false, ...signature() };
+          const q = structuredClone(base.personnes.get(p.id)); q.livret = { deuxNoms: false, ...signature() };
           const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'livret de famille reçu'); return true; });
-          if (ok) { message('Livret noté comme reçu : cochez la filiation dans le dossier après vérification.'); apres(q); }
+          if (ok) { message('Livret noté comme reçu : cochez la filiation dans le dossier après vérification.'); finir(); if (eleveFixe || nouveau) afficher('fiche', { id: q.id }); }
         }) }, 'C\'est le livret de famille'),
         h('button', { class: 'secondaire', onclick: () => pourDossier(p => { const im = images(); finir(); afficher('saisie', { id: p.id, cible: 'identite', images: im }); }) }, 'Pièce d\'identité : saisie manuelle'),
-        h('button', { class: 'danger', onclick: finir }, 'Ignorer')), boutonDiag());
-    return div;
+        h('button', { class: 'danger', onclick: finir }, 'Ignorer')));
   }
 
-  // pièce avec MRZ : formulaire prérempli + destination
-  const f = formIdentite(lu);
-  const rouges = Object.values(lu.champs).filter(x => x.etat === 'rouge').length, oranges = Object.values(lu.champs).filter(x => x.etat === 'orange').length;
-  let suggestion = 'identite', alerte = null;
-  const ref = valeur.startsWith('a:') ? entreeAnnuaire(valeur.slice(2)) : base.personnes.get(valeur);
-  const parentDuSexe = sx => sx === 'M' ? 'pere' : sx === 'F' ? 'mere' : null;
-  if (ref) {
-    const nomRef = ref.identite ? ref.identite.nom : ref.nom, naissRef = ref.identite ? ref.identite.naissance : ref.naissance;
-    const prenomRef = ref.identite ? premierPrenom(ref.identite.prenoms) : ref.prenom;
-    const memeNom = P.proche(lu.champs.nom.valeur, nomRef), memeNaiss = !naissRef || lu.champs.naissance.valeur === naissRef;
-    const memePrenom = !prenomRef || P.proche(premierPrenom(lu.champs.prenoms.valeur), prenomRef);
-    const adulte = estAdulteNe(lu.champs.naissance.valeur);
-    if (ref.statut !== 'adulte' && (adulte || !(memeNom && memePrenom))) {
-      // pièce de la famille de l'élève : celle d'un parent (père si M, mère si F)
-      suggestion = parentDuSexe(lu.champs.sexe && lu.champs.sexe.valeur);
-      alerte = motifParent || (suggestion
-        ? `Pièce d'un parent de ${ref.prenom || ref.nom} : proposée comme pièce ${suggestion === 'mere' ? 'de la mère' : 'du père'}${memeNom && memePrenom ? ' (même nom et prénom que l\'élève, mais date de naissance d\'un adulte)' : ''}.`
-        : `Pièce d'un parent de ${ref.prenom || ref.nom}, sexe non indiqué : choisissez père, mère ou autre responsable.`);
-      if (motifParent && suggestion) alerte += ` Emplacement proposé : ${suggestion === 'mere' ? 'mère' : 'père'}.`;
-    } else if (!(memeNom && memeNaiss)) {
-      alerte = `Cette pièce ne semble pas être celle de ${ref.nom} ${ref.prenom} (${memeNom ? 'date de naissance différente' : 'nom différent'}).`;
-    } else if (cle(lu.champs.nom.valeur) !== cle(nomRef) || (ref.prenom && !P.proche(premierPrenom(lu.champs.prenoms.valeur), ref.prenom))) {
-      alerte = `Orthographe différente de la liste de classe (${ref.nom} ${ref.prenom}) : c'est la pièce qui fait foi.`;
-    }
-  } else if (!eleveFixe) alerte = motifParent || 'Aucun élève correspondant trouvé (même date de naissance, nom proche) : choisissez dans la liste, ou créez un nouvel élève.';
-  const enregistrer = async quoi => {
-    let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
-    if (PARENTS.includes(quoi) && choix.value.startsWith('__')) return message('Choisissez d\'abord l\'élève dont c\'est le parent.', true);
-    const r = resoudre(choix.value, val);
-    if (!r) return;
-    const p = r.p;
-    if (PARENTS.includes(quoi) && p.statut !== 'eleve') return message('La pièce d\'un parent ne concerne que les élèves.', true);
-    const etat = await deposer(p, quoi, val);
-    if (!etat) return;
-    const suite = apresDepot(p, quoi);
-    const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `${SORTES[quoi]} lue et validée : ${etat}`, r.annuaire); return true; });
-    if (ok) { message(`Enregistré pour ${p.nom} ${p.prenom} : ${SORTES[quoi]} ${etat}.${suite}`); apres(p); }
+  // ----- destination : proposée, puis choisie -----
+  const sel = { v: null, place: null, coches: new Set(), manuel: false, ouvert: false, verifie: false };
+  let dest = null;
+  const valeursDest = () => {
+    const v = form ? form.valeurs() : {};
+    if (sorte === 'ast') return { nom: v.enfantNom, prenoms: v.enfantPrenoms, naissance: v.enfantNaissance };
+    return v;
   };
-  const bouton = (quoi, texte) => h('button', { class: suggestion === quoi ? 'suggere' : 'secondaire', onclick: () => enregistrer(quoi) }, texte);
-  const bElv = bouton('identite', 'Valider : pièce de l\'élève ou de l\'adulte');
-  const bPar = ref && ref.statut === 'adulte' ? null : [bouton('pere', 'Valider : pièce du père'), bouton('mere', 'Valider : pièce de la mère'), bouton('tuteur', 'Valider : pièce d\'un autre responsable')];
-  ap(div, h('h3', {}, `${TYPES_PIECE[lu.format] || lu.format} — ${lu.champs.nom.valeur} ${premierPrenom(lu.champs.prenoms.valeur)}`), vign,
-    lu.valide ? null : h('div', { class: 'bandeau rouge' }, 'Les chiffres de contrôle de la MRZ ne concordent pas : vérifiez chaque champ sur la pièce.'),
-    rouges || oranges ? h('div', { class: 'bandeau ' + (rouges ? 'rouge' : 'orange') }, `${rouges ? rouges + ' champ(s) rouge(s) à saisir ou corriger' : ''}${rouges && oranges ? ' · ' : ''}${oranges ? oranges + ' champ(s) orange à vérifier d\'un coup d\'œil' : ''}. Comparez avec les extraits de la pièce.`)
-      : h('div', { class: 'bandeau vert' }, 'Lecture confirmée par la MRZ et le texte imprimé.'),
-    alerte ? h('div', { class: 'bandeau orange' }, alerte) : null,
-    eleveFixe ? null : [h('label', {}, 'Élève ou adulte concerné'), choix],
-    f.bloc,
-    h('div', { class: 'boutons' }, bElv, bPar, h('button', { class: 'danger', onclick: finir }, 'Ignorer')), boutonDiag());
+  function majDestination() {
+    if (!form) { destZone.replaceChildren(); actions.style.display = 'none'; return; }
+    actions.style.display = '';
+    dest = destination(sorte, valeursDest(), eleveFixe);
+    if (!sel.manuel) {
+      sel.v = dest.cibles.length === 1 ? dest.cibles[0].v : null;
+      // place par défaut : celle de la proposition ; à défaut, sa propre pièce pour un mineur
+      sel.place = dest.cibles.length === 1 ? dest.cibles[0].place : (sorte === 'piece' && !estAdulteNe(valeursDest().naissance) ? 'identite' : null);
+      sel.coches = new Set(dest.plusieurs ? dest.cibles.map(c => c.v) : []);
+    }
+    if (form.comparer) form.comparer(sel.v && !sel.v.startsWith('a:') && !sel.v.startsWith('__') ? base.personnes.get(sel.v) : null);
+    dessiner();
+  }
+  const nomCible = v => {
+    if (!v) return '';
+    if (v === '__eleve') return 'nouvel élève'; if (v === '__adulte') return 'nouvel adulte';
+    if (v.startsWith('a:')) { const e = entreeAnnuaire(v.slice(2)); return e ? `${e.nom} ${e.prenom} (à inscrire)` : '?'; }
+    const p = base.personnes.get(v); return p ? `${p.nom} ${p.prenom}` : '?';
+  };
+  const niveauFinal = () => {
+    if (dest.plusieurs && !sel.manuel) return dest.niveau;
+    if (sel.manuel) return sel.v && (!dest.placeAChoisir || sel.place) ? 'orange' : 'rouge';
+    return dest.niveau;
+  };
+  const doitVerifier = () => ratt.rouge || (!test && dest.niveau === 'rouge');
+  const complet = () => {
+    if (test) return !ratt.rouge || sel.verifie;
+    if (dest.plusieurs && !sel.manuel) return sel.coches.size > 0 && (!doitVerifier() || sel.verifie);
+    return !!sel.v && (!dest.placeAChoisir || !!sel.place) && (!doitVerifier() || sel.verifie);
+  };
+  function dessiner() {
+    if (test) { dessinerActions(); return; }
+    const niv = niveauFinal();
+    const ouvrir = !(niv === 'vert' && !sel.ouvert && !sel.manuel);
+    const parts = [h('div', { class: 'preuve ' + niv }, h('span', {}, niv === 'vert' ? `Destination sûre : ${dest.raison}.` : `${niv === 'orange' ? 'À confirmer' : 'À choisir'} : ${dest.raison}.`),
+      !ouvrir ? h('button', { class: 'petit secondaire', onclick: () => { sel.ouvert = true; dessiner(); } }, 'Changer') : null)];
+    if (ouvrir && !eleveFixe) {
+      if (dest.plusieurs && !sel.manuel) {
+        parts.push(h('div', { class: 'choix-cibles' }, dest.cibles.map(c => {
+          const k = h('input', { type: 'checkbox', checked: sel.coches.has(c.v) });
+          k.addEventListener('change', () => { k.checked ? sel.coches.add(c.v) : sel.coches.delete(c.v); dessinerActions(); });
+          return h('label', { class: 'case' }, k, `${c.lib} — ${c.place ? LIBELLE_PLACE[c.place] : 'place à choisir'}`);
+        })));
+      } else {
+        const propositions = [...dest.cibles.map(c => ({ v: c.v, lib: c.lib })), ...dest.choix.filter(c => !dest.cibles.some(x => x.v === c.v))];
+        parts.push(h('div', { class: 'choix-cibles' }, propositions.map(c => h('button', { class: 'cible' + (sel.v === c.v ? ' choisi ' + niv : ''), onclick: () => {
+          sel.v = c.v; sel.manuel = true; const cc = dest.cibles.find(x => x.v === c.v); if (cc && cc.place && !sel.place) sel.place = cc.place; majComparaison(); dessiner();
+        } }, c.lib))));
+        const autre = listeVoyageurs(sorte === 'piece' ? lu : null, '');
+        autre.addEventListener('change', () => { if (!autre.value) return; sel.v = autre.value; sel.manuel = true; if (autre.value.startsWith('__')) sel.place = 'identite'; majComparaison(); dessiner(); });
+        parts.push(h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Autre élève ou adulte (taper les premières lettres)'), autre)));
+      }
+    }
+    if (dest.placeAChoisir && (ouvrir || !sel.place) && !(dest.plusieurs && !sel.manuel && dest.cibles.every(c => c.place))) {
+      parts.push(h('div', {}, h('label', {}, 'C\'est'), h('div', { class: 'choix-cibles' }, [['identite', 'Sa propre pièce'], ['mere', 'Mère'], ['pere', 'Père'], ['tuteur', 'Autre responsable']].map(([k, t]) =>
+        h('button', { class: 'cible' + (sel.place === k ? ' choisi ' + niv : ''), onclick: () => { sel.place = k; if (dest.plusieurs && !sel.manuel) dest.cibles.forEach(c => { c.place = k; }); dessiner(); } }, t)))));
+    }
+    destZone.replaceChildren(...parts);
+    dessinerActions();
+  }
+  function majComparaison() { if (form && form.comparer) form.comparer(sel.v && !sel.v.startsWith('a:') && !sel.v.startsWith('__') ? base.personnes.get(sel.v) : null); }
+  // boutons créés une fois puis mis à jour sur place : un clic juste après une saisie (qui redessine la destination) n'est pas perdu
+  const verif = h('input', { type: 'checkbox' });
+  verif.addEventListener('change', () => { sel.verifie = verif.checked; dessinerActions(); });
+  const verifLabel = h('label', { class: 'case verifie' }, verif, 'J\'ai vérifié sur la pièce');
+  const valider = h('button', { class: 'valider', onclick: () => { if (!valider.disabled) (test ? validerTest() : validerDocument()); } });
+  const completerBtn = h('button', { class: 'secondaire', onclick: () => {
+    const p0 = cibleDossier(); if (!p0 || !form || !form.completer) return;
+    const n = form.completer(p0); message(n ? `${n} case(s) complétée(s) d'après le dossier : vérifiez-les sur les extraits.` : 'Rien à compléter.'); majComparaison();
+  } }, 'Compléter d\'après le dossier');
+  const ignorer = h('button', { class: 'danger', onclick: () => (test ? noterTest(null, 'ignoré') : finir()) }, 'Ignorer');
+  const cibleDossier = () => !test && sel.v && !sel.v.startsWith('a:') && !sel.v.startsWith('__') ? base.personnes.get(sel.v) : null;
+  function dessinerActions() {
+    const niv = test ? (ratt.rouge ? 'rouge' : 'vert') : niveauFinal();
+    verif.checked = sel.verifie;
+    verifLabel.style.display = doitVerifier() || (test && ratt.rouge) ? '' : 'none';
+    const libDest = test ? '' : dest.plusieurs && !sel.manuel
+      ? ` → ${sel.coches.size} dossier(s)`
+      : sel.v ? ` → ${nomCible(sel.v)}${sorte === 'piece' && sel.place ? ' · ' + PLACE_COURTE[sel.place] : ''}` : '';
+    valider.className = 'valider ' + niv;
+    valider.disabled = !complet();
+    valider.replaceChildren(test ? 'Valider la lecture' : 'Valider', ...(libDest ? [h('small', {}, libDest)] : []));
+    completerBtn.style.display = cibleDossier() && form && form.completer ? '' : 'none';
+    if (!actions.firstChild) actions.append(verifLabel, h('div', { class: 'boutons' }, valider, completerBtn, ignorer));
+  }
+
+  // ----- validation : rangement (dossier, lot) -----
+  async function validerDocument() {
+    let val;
+    try { val = form.lire(); } catch (e) { return message(e.message, true); }
+    const cibles = dest.plusieurs && !sel.manuel ? dest.cibles.filter(c => sel.coches.has(c.v)) : [{ v: sel.v, place: sel.place }];
+    const type = c => sorte === 'piece' ? (c.place || sel.place) : sorte;
+    const avant = new Map(), crees = [];
+    let annuaire = null;
+    const ps = [], textes = [];
+    for (const c of cibles) {
+      const r = resoudre(c.v, val);
+      if (!r) return;
+      const p = r.p, t = type(c);
+      if (!t) return message('Choisissez la place de la pièce (sa propre pièce, mère, père ou autre responsable).', true);
+      if (PARENTS.includes(t) && p.statut !== 'eleve') return message('La pièce d\'un parent ne concerne que les élèves.', true);
+      if (sorte === 'ast' && p.statut !== 'eleve') return message('Une AST ne concerne que les élèves.', true);
+      if (r.annuaire) annuaire = r.annuaire;
+      if (base.personnes.has(p.id)) avant.set(p.id, structuredClone(base.personnes.get(p.id))); else crees.push(p);
+      const v2 = sorte === 'ceam' ? { ...val, etats: D.comparerCeam(val, p.identite).etats } : val;
+      const etat = await deposer(p, t, v2);
+      if (!etat) return;
+      textes.push({ p, t, etat, suite: apresDepot(p, t) });
+      ps.push(p);
+    }
+    if (textes.every(x => x.etat.startsWith('non enregistrée'))) {
+      finir();
+      message(`Rien n'est enregistré : la pièce déjà dans le dossier de ${textes.map(x => `${x.p.nom} ${x.p.prenom}`).join(', ')} est gardée.`);
+      if (eleveFixe || nouveau) afficher('fiche', { id: ps[0].id });
+      return;
+    }
+    const annuaireAvant = annuaire ? structuredClone(base.annuaire) : null;
+    const quoi = textes.map(x => `${SORTES[x.t]} validée : ${x.etat}`).join(' ; ');
+    const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer(ps, quoi, annuaire); return true; });
+    if (!ok) return;
+    finir();
+    const resume = textes.map(x => `${x.p.nom} ${x.p.prenom} (${sorte === 'piece' ? PLACE_COURTE[x.t] || SORTES[x.t] : SORTES[x.t]})`).join(', ');
+    messageAnnulable(`Rangée dans le dossier de ${resume} : ${textes[0].etat}.${textes.map(x => x.suite).join('')}`, async () => {
+      const ok2 = await agir('Annulation…', async () => {
+        for (const p of crees) await base.supprimer(p);
+        if (avant.size || annuaireAvant) await base.enregistrer([...avant.values()], 'dépôt annulé', annuaireAvant);
+        return true;
+      });
+      if (ok2) {
+        piece.unites.forEach(u => { u.traitee = false; });
+        const k = cleDepot(eleveFixe); depots.set(k, (depots.get(k) || []).concat(piece.unites.filter(u => u.canvas)));
+        message('Rangement annulé : le document est de retour dans la liste.');
+        if (vueCourante && (vueCourante.nom === 'lot' || vueCourante.nom === 'fiche')) afficher(vueCourante.nom, vueCourante.params); else refaire();
+      }
+    });
+    if (eleveFixe || nouveau) afficher('fiche', { id: ps[0].id });
+  }
+
+  // ----- mode test : on note ce qui a été corrigé, sans aucune valeur -----
+  function noterTest(ecarts, statut) {
+    let diag; try { diag = JSON.parse(L.diagnostic(piece, resultat)); } catch { diag = null; }
+    const d = form && sorte !== 'inconnu' ? destination(sorte, valeursDest(), null) : null;
+    journalTest.push({ n: journalTest.length + 1, type: typeLib(), statut, dureeLecture: piece.unites.reduce((t, u) => t + (u.duree || 0), 0), dureeVerification: Math.round((Date.now() - debut) / 1000),
+      images: piece.unites.length, rattachement: piece.rattachement ? { niveau: piece.rattachement.niveau, preuves: piece.rattachement.preuves, plusieursCartes: (piece.rattachement.aussi || []).length > 0 } : null,
+      etats: resultat, extraits: form && form.extraitsTrouves ? form.extraitsTrouves : undefined, destination: d ? { niveau: d.niveau, candidats: d.cibles.length + d.choix.length } : null,
+      ecarts, diagnostic: diag });
+    piece.unites.forEach(u => { u.traitee = true; }); oublierImages(piece);
+    afficherCartesTest(zone);
+  }
+  function validerTest() {
+    if (sorte === 'piece') {
+      let val; try { val = form.lire(); } catch (e) { return message(e.message, true); }
+      const lus = Object.fromEntries(Object.entries(lu.champs).map(([k, x]) => [k, x.valeur || '']));
+      return noterTest(TL.ecarts(lus, val, CHAMPS_ID.map(([k]) => k)), 'validé');
+    }
+    const v = form.valeurs(), champs = sorte === 'ast' ? CHAMPS_AST : CHAMPS_CEAM;
+    const lus = Object.fromEntries(champs.map(([k]) => [k, form.lus[k] === undefined ? '' : form.lus[k]]));
+    const vv = Object.fromEntries(champs.map(([k]) => [k, typeof v[k] === 'boolean' ? (v[k] ? 'oui' : '') : v[k]]));
+    noterTest(TL.ecarts(lus, vv, champs.filter(([, , t]) => t !== 'case' && t !== 'qualite' && t !== 'type').map(([k]) => k)), 'validé');
+  }
+
+  monter();
   return div;
 }
+
+/** Message avec bouton « Annuler » pendant quelques secondes. */
+function messageAnnulable(texte, annuler, duree = 10000) {
+  const m = $('#message');
+  let fait = false;
+  m.replaceChildren(h('span', {}, texte + ' '), h('button', { class: 'petit', onclick: () => { if (fait) return; fait = true; m.classList.add('hidden'); annuler(); } }, 'Annuler'));
+  m.className = '';
+  clearTimeout(minuteur); minuteur = setTimeout(() => m.classList.add('hidden'), duree);
+}
+
 /** États des champs lus (jamais leurs valeurs) : sert au diagnostic et au mode test. */
 function resultatLecture(piece) {
   const lu0 = piece.mrz ? L.lirePiece(piece) : null, lignes0 = piece.unites.flatMap(u => u.lignes || []);
   if (lu0) return Object.fromEntries(Object.entries(lu0.champs).map(([k, x]) => [k, x.valeur ? x.etat : 'non lu']));
-  if (D.estAst(lignes0)) { const a = D.lireAst(lignes0); return { type: 'AST', ...Object.fromEntries(CHAMPS_AST_TEST.map(([k]) => [k, a.champs[k] ? 'lu' : 'non lu'])), imprimee: a.imprimee }; }
+  if (D.estAst(lignes0)) { const a = D.lireAst(lignes0); return { type: 'AST', ...Object.fromEntries(CHAMPS_AST.filter(([, , x]) => !x || x === 'date').map(([k]) => [k, a.champs[k] ? 'lu' : 'non lu'])), imprimee: a.imprimee }; }
   if (D.estCeam(lignes0)) { const c0 = D.lireCeam(lignes0); return { type: 'CEAM', ...Object.fromEntries(['nom', 'prenoms', 'naissance', 'expiration'].map(k => [k, c0[k] ? 'lu' : 'non lu'])) }; }
   return { type: 'non reconnu' };
 }
@@ -2205,10 +2560,6 @@ VUES.lot = (c, { nouveau } = {}) => {
 // =====================================================================
 // Mode test de lecture (depuis la démonstration) : rien n'est enregistré
 // =====================================================================
-const CHAMPS_AST_TEST = [['enfantNom', 'Enfant : nom'], ['enfantPrenoms', 'Enfant : prénoms'], ['enfantNaissance', 'Enfant : né(e) le', 'date'],
-  ['signataireNom', 'Signataire : nom'], ['signataireNomUsage', 'Signataire : nom d\'usage'], ['signatairePrenoms', 'Signataire : prénoms'], ['signataireNaissance', 'Signataire : né(e) le', 'date'],
-  ['telephone', 'Téléphone'], ['courriel', 'Courriel'], ['finValidite', 'Sortie autorisée jusqu\'au', 'date'], ['dateSignature', 'Date de signature', 'date'], ['pieceDelivrance', 'Partie 5 : délivré(e) le', 'date']];
-const CHAMPS_CEAM_TEST = [['nom', 'Nom (case 3)'], ['prenoms', 'Prénoms (case 4)'], ['naissance', 'Date de naissance (case 5)', 'date'], ['expiration', 'Date d\'expiration (case 9)', 'date']];
 let journalTest = [];   // un élément par document validé ou ignoré ; seulement en mémoire, sans aucune valeur lue
 
 VUES.testLecture = c => {
@@ -2239,58 +2590,9 @@ function afficherCartesTest(zone) {
   const reste = (depots.get('test') || []).filter(u => !u.traitee);
   if (reste.length) depots.set('test', reste); else depots.delete('test');
   const pieces = L.regrouper(reste);
-  zone.replaceChildren(...pieces.map(piece => carteTest(piece, zone)));
+  zone.replaceChildren(...pieces.map(piece => carte(piece, zone, null, { test: true })));
   if (pieces.length) zone.prepend(h('p', { class: 'hint' }, `${pieces.length} document(s) à vérifier.`));
   zone.dispatchEvent(new Event('journal'));
-}
-
-function carteTest(piece, zone) {
-  const debut = Date.now();
-  const resultat = resultatLecture(piece);
-  const lu = piece.mrz ? L.lirePiece(piece) : null, lignes = piece.unites.flatMap(u => u.lignes || []);
-  const ast = !lu && D.estAst(lignes) ? D.lireAst(lignes) : null, ceam = !lu && !ast && D.estCeam(lignes) ? D.lireCeam(lignes) : null;
-  const type = lu ? (TYPES_PIECE[lu.format] || lu.format) : ast ? 'AST' : ceam ? 'CEAM' : 'non reconnu';
-  const noter = (ecarts, statut) => {
-    let diag; try { diag = JSON.parse(L.diagnostic(piece, resultat)); } catch { diag = null; }
-    journalTest.push({ n: journalTest.length + 1, type, statut, dureeLecture: piece.unites.reduce((t, u) => t + (u.duree || 0), 0), dureeVerification: Math.round((Date.now() - debut) / 1000),
-      images: piece.unites.length, etats: resultat, ecarts, diagnostic: diag });
-    piece.unites.forEach(u => { u.traitee = true; u.canvas = null; u.lignes = null; });
-    afficherCartesTest(zone);
-  };
-  // en test, des pièces de la même famille se ressemblent (même nom) : chaque image jointe peut être remise à part
-  const vign = h('div', { class: 'vignettes' }, piece.unites.map((u, i) => { const cv = L.vignette(u); cv.addEventListener('click', () => cv.classList.toggle('grand'));
-    return i === 0 || piece.unites.length < 2 ? cv : h('div', { class: 'vignette-a-part' }, cv, h('button', { class: 'petit secondaire', onclick: () => { separer(u); afficherCartesTest(zone); } }, 'À part')); }));
-  const div = h('div', { class: 'carte' }, h('h3', {}, `Document : ${type}`), vign);
-  if (piece.douteuse) ap(div, h('div', { class: 'bandeau orange' }, 'Une image a été jointe à ce document sans preuve : est-ce bien son autre face ? ',
-    h('button', { class: 'petit secondaire', onclick: () => { separer(piece.douteuse); afficherCartesTest(zone); } }, 'Non, c\'est un autre document')));
-  const ignorer = h('button', { class: 'danger', onclick: () => noter(null, 'ignoré') }, 'Ignorer (non noté comme corrigé)');
-  if (lu) {
-    const f = formIdentite(lu);
-    const lus = Object.fromEntries(Object.entries(lu.champs).map(([k, x]) => [k, x.valeur || '']));
-    ap(div, f.bloc, h('div', { class: 'boutons' }, h('button', { onclick: () => {
-      let val; try { val = f.lire(); } catch (e) { return message(e.message, true); }
-      noter(TL.ecarts(lus, val, CHAMPS_ID.map(([k]) => k)), 'validé');
-    } }, 'Valider la lecture'), ignorer));
-  } else if (ast || ceam) {
-    const champs = ast ? CHAMPS_AST_TEST : CHAMPS_CEAM_TEST, lus = ast ? ast.champs : ceam;
-    const entrees = {};
-    const blocs = champs.map(([k, lib, t]) => {
-      const i = t === 'date' ? champDate(lus[k] || '') : h('input', { type: 'text', value: lus[k] || '' });
-      entrees[k] = i;
-      return h('div', { class: 'champ' }, pt(lus[k] ? 'orange' : 'gris'), h('div', {}, h('label', {}, lib), i));
-    });
-    ap(div, h('p', { class: 'hint' }, ast ? `AST ${ast.imprimee ? 'remplie en ligne' : 'manuscrite'} : corrigez chaque case d'après le document (laissez vide une case vide).` : 'CEAM : corrigez d\'après la carte.'),
-      h('div', { class: 'grille' }, blocs),
-      h('div', { class: 'boutons' }, h('button', { onclick: () => {
-        const val = Object.fromEntries(Object.entries(entrees).map(([k, i]) => [k, i.value.trim()]));
-        noter(TL.ecarts(lus, val, champs.map(([k]) => k)), 'validé');
-      } }, 'Valider la lecture'), ignorer));
-  } else {
-    const sorte = h('select', {}, ['pièce d\'identité (MRZ non lue)', 'AST', 'CEAM', 'livret de famille', 'autre'].map(x => h('option', {}, x)));
-    ap(div, h('p', { class: 'hint' }, 'Document non reconnu. Indiquez ce que c\'était, cela aide au réglage.'), h('label', {}, 'C\'était'), sorte,
-      h('div', { class: 'boutons' }, h('button', { onclick: () => noter({ reconnu: { quoi: ['non reconnu : ' + sorte.value] } }, 'non reconnu') }, 'Noter'), ignorer));
-  }
-  return div;
 }
 
 function exporterTest() {
