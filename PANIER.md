@@ -41,6 +41,12 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 ## Fait
 
+### Mise à jour du 17/12/2026
+
+| N° | Ajoutée le | Modification | Détail |
+| --- | --- | --- | --- |
+| 1 | 17/12/2026 | **Liste des élèves en tableur (Excel)** | Demande de David (17/12/2026). Élèves → sous la liste : choix du tri « Par classe » (classe puis alphabétique) ou « Alphabétique » (toutes classes confondues), valable pour les deux boutons « Exporter en PDF » et « Exporter en tableur (Excel) ». Fichier .xlsx fabriqué dans le navigateur, sans bibliothèque : une feuille « Élèves », colonnes N°, Classe, Nom, Prénom (+ « Pièces en ordre », « Pièces attendues » si « avec l'état des dossiers » est coché), titres en gras, ligne figée, filtre automatique. Élèves inscrits seulement (ni adultes ni désistés). Sans date de naissance ni sexe (choix prudent, à ajouter si David le demande). Vérifié : ouvert sans erreur par LibreOffice et par une lecture Python (openpyxl), accents gardés. |
+
 ### Mise à jour du 15/12/2026 (4)
 
 Décisions de David (15/12/2026) : **pièces étrangères** sans code particulier (très peu de cas : elles restent telles que lues, quitte à tout saisir à la main) ; **filet orange gardé** : toute valeur remise en forme ou devinée reste orange (à retirer plus tard si les séries de tests montrent peu d'erreurs).

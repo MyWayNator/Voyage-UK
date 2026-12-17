@@ -13,7 +13,8 @@ export const ECRANS = {
   voyageurs: { titre: 'Élèves et adultes', lignes: [
     'Tapez trois lettres du nom puis Entrée : le premier dossier s\'ouvre.',
     'Les filtres montrent une classe, les adultes, les dossiers incomplets ou les désistés.',
-    'Les points de couleur, dans l\'ordre : état global, pièce d\'identité, AST, pièce du parent, livret.'],
+    'Les points de couleur, dans l\'ordre : état global, pièce d\'identité, AST, pièce du parent, livret.',
+    'Liste des élèves (sans adultes ni désistés) : choisissez « Par classe » ou « Alphabétique », puis « Exporter en PDF » (une page à imprimer) ou « Exporter en tableur (Excel) » (fichier .xlsx : N°, classe, nom, prénom, et l\'état des dossiers si la case est cochée). Document interne : supprimez-le après usage.'],
     piege: 'Un élève qui n\'apparaît pas n\'est peut-être pas encore inscrit : voyez l\'onglet Inscriptions.' },
   imports: { titre: 'Imports', lignes: [
     'Collez dans la zone la liste copiée dans Pronote, ou choisissez (ou glissez) des fichiers : liste de classe (CSV, texte), trombinoscope (PDF), fiches de l\'ENT (PDF).',

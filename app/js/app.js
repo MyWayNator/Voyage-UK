@@ -16,6 +16,7 @@ import * as Tr from './trombi.js';
 import * as HO from './homeoffice.js';
 import * as Mo from './moteurs.js';
 import * as TL from './testlecture.js';
+import * as XL from './tableur.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -656,6 +657,7 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
   const choixEtat = h('select', {}, [['tous', 'Tous les voyageurs'], ['rouge', 'Incomplets'], ['orange', 'À surveiller'], ['vert', 'Complets'], ['desiste', 'Désistés']].map(([k, t]) => h('option', { value: k, selected: k === filtre }, t)));
   const corps = h('tbody');
   const avecEtat = h('input', { type: 'checkbox' });
+  const triListe = h('select', { 'aria-label': 'Tri de la liste' }, h('option', { value: 'classe' }, 'Par classe'), h('option', { value: 'alpha' }, 'Alphabétique'));
   const COLS = [['identite', 'Pièce'], ['ast', 'AST'], ['parent', 'Parent'], ['livret', 'Livret']];
   const remplir = () => {
     derniereRecherche = recherche.value;
@@ -684,7 +686,9 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
       h('p', { class: 'hint' }, 'Points : global · pièce d\'identité · AST · pièce du parent · livret (si exigé). Entrée ouvre le premier dossier.'),
       h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Nom'), h('th', {}, 'Classe'), h('th', {}, 'Pièces'))), corps),
       h('div', { class: 'boutons serres', style: 'align-items:center' },
-        h('button', { class: 'secondaire', onclick: () => exporterListe(avecEtat.checked) }, 'Exporter la liste des élèves (PDF)'),
+        h('label', {}, 'Liste des élèves : '), triListe,
+        h('button', { class: 'secondaire', onclick: () => exporterListe(avecEtat.checked, triListe.value === 'classe', 'pdf') }, 'Exporter en PDF'),
+        h('button', { class: 'secondaire', onclick: () => exporterListe(avecEtat.checked, triListe.value === 'classe', 'xlsx') }, 'Exporter en tableur (Excel)'),
         h('label', { class: 'case' }, avecEtat, 'avec l\'état des dossiers')),
       h('div', { class: 'boutons' },
         h('button', { onclick: () => afficher('lot', { nouveau: true }) }, 'Nouvel élève : photographier sa pièce'),
@@ -693,22 +697,34 @@ VUES.voyageurs = (c, { filtre = 'tous' } = {}) => {
   remplir();
   recherche.focus();
 };
-/** Liste des élèves (pas les adultes ni les désistés) sur une page, par classe puis alphabétique, numérotée en continu. */
-async function exporterListe(avecEtat) {
+/** Liste des élèves (pas les adultes ni les désistés), par classe puis alphabétique ou alphabétique global, numérotée en continu :
+ *  PDF sur une page, ou tableur .xlsx (N°, Classe, Nom, Prénom, et l'état des dossiers si demandé). */
+async function exporterListe(avecEtat, parClasse = true, format = 'pdf') {
   const v = base.voyage;
   const eleves = voyageurs().filter(p => p.statut === 'eleve')
-    .sort((a, b) => (a.classe || '~').localeCompare(b.classe || '~', 'fr', { numeric: true }) || tri(a, b));
+    .sort((a, b) => (parClasse ? (a.classe || '~').localeCompare(b.classe || '~', 'fr', { numeric: true }) : 0) || tri(a, b));
   if (!eleves.length) return message('Aucun élève inscrit pour le moment.', true);
   const AUTRES = ['envoi', 'refaire'];
   const lignes = eleves.map(p => {
     const items = bilan(p, v).items.filter(i => !AUTRES.includes(i.cle));
     return { classe: p.classe, nom: p.nom, prenom: p.prenom, etat: { ok: items.filter(i => i.etat !== 'rouge').length, attendus: items.length } };
   });
-  const octets = await agir('Fabrication du PDF…', () => K.listeEleves(lignes, v, { etat: avecEtat, parClasse: true, filigrane: filigrane() }));
-  if (!octets) return;
-  const a = h('a', { href: URL.createObjectURL(new Blob([octets], { type: 'application/pdf' })), download: `liste-eleves-${new Date().toISOString().slice(0, 10)}.pdf` });
+  const jour = new Date().toISOString().slice(0, 10), suffixe = parClasse ? 'par-classe' : 'alphabetique';
+  let octets, type, nom;
+  if (format === 'xlsx') {
+    octets = XL.classeur({ feuille: 'Élèves',
+      titres: ['N°', 'Classe', 'Nom', 'Prénom', ...(avecEtat ? ['Pièces en ordre', 'Pièces attendues'] : [])],
+      lignes: lignes.map((l, i) => [i + 1, l.classe || '', l.nom || '', l.prenom || '', ...(avecEtat ? [l.etat.ok, l.etat.attendus] : [])]),
+      largeurs: [6, 10, 26, 22, 16, 18] });
+    type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; nom = `liste-eleves-${suffixe}-${jour}.xlsx`;
+  } else {
+    octets = await agir('Fabrication du PDF…', () => K.listeEleves(lignes, v, { etat: avecEtat, parClasse, filigrane: filigrane() }));
+    if (!octets) return;
+    type = 'application/pdf'; nom = `liste-eleves-${suffixe}-${jour}.pdf`;
+  }
+  const a = h('a', { href: URL.createObjectURL(new Blob([octets], { type })), download: nom });
   document.body.append(a); a.click(); a.remove();
-  message(`Liste de ${eleves.length} élève(s) prête. Document interne : supprimez le fichier après impression.`);
+  message(`Liste de ${eleves.length} élève(s) prête. Document interne : supprimez le fichier après ${format === 'xlsx' ? 'usage' : 'impression'}.`);
 }
 async function nouvelAdulte() {
   const p = { id: base.nouvelId(), statut: 'adulte', nom: '', prenom: '', naissance: '', sexe: '', classe: '' };
