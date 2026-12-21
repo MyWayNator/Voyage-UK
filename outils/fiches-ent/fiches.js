@@ -1,7 +1,7 @@
 // Diagnostic des fiches élèves de l'ENT (PDF) : lit le texte sur l'appareil et produit un bilan
 // où seuls les intitulés restent en clair ; noms, adresses, numéros et courriels sont masqués.
 const LIB = new URL('../../app/lib/moteur/', import.meta.url).href;
-const VERSION = 2;
+const VERSION = 3;
 let pdfjs = null;
 const $ = id => document.getElementById(id);
 
@@ -45,7 +45,8 @@ async function lignesDeLaPage(page) {
 
 // ---------- masquage ----------
 const sansAccent = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const INTITULES = new Set(`eleve eleves classe ne nee le la les l d de du des et a au aux en pour par sur avec sans ou
+const INTITULES = new Set(`rue avenue av bd boulevard allee chemin impasse place route lieu dit lieudit residence res lotissement lot hameau quai cours square passage sentier voie zone za zi zac batiment bat appartement appt apt etage escalier esc porte bis ter quater cedex bp cs france belgique royaume uni
+eleve eleves classe ne nee le la les l d de du des et a au aux en pour par sur avec sans ou
 nom noms prenom prenoms usage naissance date lieu sexe civilite m mme mlle monsieur madame
 responsable responsables legal legaux legale legales representant representants parent parents mere pere tuteur tutrice autre autres
 lien parente autorite parentale garde alternee personne personnes contacter contact contacts urgence cas prevenir accident
@@ -138,7 +139,7 @@ function separerNom(txt) { // « Prénom NOM » ou « NOM Prénom » : les mots 
 function extraireFiche(pg) {
   const W = pg.vp.width, mi = 0.45 * W;
   const lignes = pg.lignes.map(l => ({ g: l.segs.filter(s => s.x0 < mi), d: l.segs.filter(s => s.x0 >= mi) }));
-  const f = { page: pg.n, eleve: null, naissance: null, classe: null, contacts: [], anomalies: [] };
+  const f = { page: pg.n, eleve: null, naissance: null, classe: null, contacts: [], anomalies: [], intitules: [] };
   // colonne de gauche : l'élève en tête, sa date de naissance, sa classe
   const gauche = lignes.flatMap(l => l.g);
   const tete = gauche.find(s => s.x0 > 60 && /\p{L}/u.test(s.s) && !/^\d/.test(s.s));
@@ -162,8 +163,14 @@ function extraireFiche(pg) {
       }
       if (/^contacts?\b/i.test(s.s) && s.x0 < seuilValeur) { champ = null; continue; }
       if (/^page\s+\d+\s+sur\s+\d+/i.test(s.s) || /^[ée]dit[ée]/i.test(s.s)) { champ = null; continue; }
+      if (cur && s.x0 < seuilValeur) f.intitules.push(s.s.replace(/\s*:.*$/, '').trim());
       const et = s.x0 < seuilValeur && ETIQUETTES.find(([re]) => re.test(s.s));
-      if (et) { champ = et[1]; continue; }
+      if (et) {
+        champ = et[1];
+        const reste = s.s.replace(et[0], '').replace(/^[^:]*:\s*/, '').trim();   // « Email : x@y » dans le même morceau
+        if (reste && cur && (champ === 'email' || champ === 'adresse')) { cur[champ].push(reste); cur.memeMorceau = (cur.memeMorceau || 0) + 1; }
+        continue;
+      }
       if (cur && champ && s.x0 >= seuilValeur - 5) {
         if (['mobile', 'domicile', 'pro'].includes(champ)) {
           const n = enInternational(s.s);
@@ -221,6 +228,30 @@ function bilanExtraction(fiches) {
   L.push(`Contacts avec au moins un portable : ${cs.filter(c => c.mobile.length).length} sur ${cs.length} ; élèves sans aucun portable : ${fiches.filter(f => !f.contacts.some(c => c.mobile.length)).length}`);
   const formes = {}; for (const f of fiches) if (f.eleve) { const k = `${forme2(f.eleve.nom)} / ${forme2(f.eleve.prenom)}`; formes[k] = (formes[k] || 0) + 1; }
   L.push(`Noms d'élèves séparés (NOM / Prénom) : ${Object.entries(formes).map(([k, v]) => `« ${k} » ×${v}`).join(', ')}`);
+  // intitulés de la colonne des contacts (les valeurs n'y figurent pas)
+  const inti = {}; for (const f of fiches) for (const t of f.intitules) { const k = masquer(t); inti[k] = (inti[k] || 0) + 1; }
+  L.push(`Intitulés dans les contacts : ${Object.entries(inti).sort((a, b) => b[1] - a[1]).map(([k, v]) => `« ${k} » ×${v}`).join(', ') || '—'}`);
+  // courriels : combien, entiers ou coupés sur plusieurs lignes
+  const COURRIEL = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/;
+  const avecMail = cs.filter(c => c.email.length);
+  const parContact = {}; for (const c of cs) parContact[c.email.length] = (parContact[c.email.length] || 0) + 1;
+  const valeurs = cs.flatMap(c => c.email);
+  const entiers = valeurs.filter(v => COURRIEL.test(v)).length;
+  const recolles = avecMail.filter(c => !c.email.every(v => COURRIEL.test(v)) && COURRIEL.test(c.email.join(''))).length;
+  const plusieurs = avecMail.filter(c => c.email.join(' ').match(/@/g)?.length > 1).length;
+  L.push(`Courriels : ${avecMail.length} contact(s) sur ${cs.length} en ont ; lignes de valeur par contact : ${Object.entries(parContact).map(([k, v]) => `${k} : ${v}`).join(', ')} ; lignes qui sont un courriel entier : ${entiers} sur ${valeurs.length} ; coupés puis recollés : ${recolles} ; contacts avec plusieurs courriels : ${plusieurs}`);
+  const autres = valeurs.filter(v => !COURRIEL.test(v)).map(v => v.replace(/[\p{L}\d]+/gu, 'x'));   // forme seule : « x.x-x@ », « x-x.x »
+  if (autres.length) L.push(`Lignes de courriel qui ne sont pas un courriel entier (forme) : ${[...new Set(autres)].slice(0, 15).map(x => `« ${x} »`).join(', ')}`);
+  // adresses : nombre de lignes et forme de chaque ligne, sans aucun nom ni numéro
+  const avecAdr = cs.filter(c => c.adresse.length);
+  const nbl = {}; for (const c of avecAdr) nbl[c.adresse.length] = (nbl[c.adresse.length] || 0) + 1;
+  L.push(`Adresses : ${avecAdr.length} contact(s) sur ${cs.length} en ont ; lignes par adresse : ${Object.entries(nbl).map(([k, v]) => `${k} ligne(s) : ${v}`).join(', ') || '—'} ; intitulé et valeur dans le même morceau (courriel ou adresse) : ${cs.reduce((n, c) => n + (c.memeMorceau || 0), 0)}`);
+  const formesAdr = {}; for (const c of avecAdr) { const k = c.adresse.map(masquer).join('  ⏎  '); formesAdr[k] = (formesAdr[k] || 0) + 1; }
+  L.push('Formes des adresses (⏎ = ligne suivante) :');
+  for (const [k, v] of Object.entries(formesAdr).sort((a, b) => b[1] - a[1]).slice(0, 25)) L.push(`  ×${v}  ${k}`);
+  const memes = fiches.filter(f => { const a = f.contacts.filter(c => c.adresse.length).map(c => c.adresse.join(' ').toLowerCase().replace(/\s+/g, ' ')); return a.length > 1 && new Set(a).size < a.length; }).length;
+  const diff = fiches.filter(f => { const a = f.contacts.filter(c => c.adresse.length).map(c => c.adresse.join(' ').toLowerCase().replace(/\s+/g, ' ')); return a.length > 1 && new Set(a).size === a.length; }).length;
+  L.push(`Fiches où deux responsables ont la même adresse : ${memes} ; des adresses différentes : ${diff}`);
   const an = fiches.filter(f => f.anomalies.length);
   L.push(`Anomalies : ${an.length ? an.map(f => `p.${f.page} : ${f.anomalies.join(', ')}`).join(' ; ') : 'aucune'}`);
   return L.join('\n');
