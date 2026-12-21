@@ -15,12 +15,12 @@ function crc32(o) {
   return (c ^ 0xFFFFFFFF) >>> 0;
 }
 
-/** Archive zip sans compression : fichiers [{ nom, texte }] → Uint8Array. */
-function zip(fichiers) {
+/** Archive zip sans compression : fichiers [{ nom, texte } ou { nom, octets }] → Uint8Array. */
+export function zip(fichiers) {
   const morceaux = [], central = [];
   let pos = 0;
   for (const f of fichiers) {
-    const nom = enc.encode(f.nom), data = enc.encode(f.texte), crc = crc32(data);
+    const nom = enc.encode(f.nom), data = f.octets ? new Uint8Array(f.octets) : enc.encode(f.texte), crc = crc32(data);
     const tete = new DataView(new ArrayBuffer(30));
     [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, 0, 2], [12, 0x21, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nom.length, 2], [28, 0, 2]]
       .forEach(([o, v, n]) => n === 4 ? tete.setUint32(o, v, true) : tete.setUint16(o, v, true));

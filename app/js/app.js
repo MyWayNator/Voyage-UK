@@ -17,6 +17,7 @@ import * as HO from './homeoffice.js';
 import * as Mo from './moteurs.js';
 import * as TL from './testlecture.js';
 import * as XL from './tableur.js';
+import * as AP from './astprep.js';
 
 const $ = s => document.querySelector(s);
 let base = null;
@@ -77,9 +78,22 @@ function message(texte, erreur = false) {
   m.textContent = texte; m.className = erreur ? 'erreur' : '';
   clearTimeout(minuteur); minuteur = setTimeout(() => m.classList.add('hidden'), erreur ? 9000 : 4000);
 }
+// écran gardé allumé pendant une attente (lecture longue sur téléphone) ; navigateur qui ne le permet pas : rien ne change
+let verrouEcran = null;
+async function garderEcran(oui) {
+  try {
+    if (oui && !verrouEcran && navigator.wakeLock && document.visibilityState === 'visible') {
+      verrouEcran = navigator.wakeLock.request('screen');
+      const v = await verrouEcran; verrouEcran = v; v.addEventListener('release', () => { if (verrouEcran === v) verrouEcran = null; });
+    } else if (!oui && verrouEcran) { const v = await verrouEcran; verrouEcran = null; await v.release(); }
+  } catch { verrouEcran = null; }
+}
+// la page revient au premier plan pendant une attente : le navigateur a relâché le verrou, on le redemande
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('#attente').classList.contains('hidden')) garderEcran(true); });
 function attente(texte, valeur, max) {
   const a = $('#attente');
-  if (texte === null) { a.classList.add('hidden'); return; }
+  if (texte === null) { a.classList.add('hidden'); garderEcran(false); return; }
+  if (a.classList.contains('hidden')) garderEcran(true);
   a.classList.remove('hidden'); $('#attenteTexte').textContent = texte;
   const b = $('#attenteBarre');
   if (max) { b.classList.remove('hidden'); b.max = max; b.value = valeur; } else b.classList.add('hidden');
@@ -99,7 +113,7 @@ async function agir(texte, f) {
 // ---------- navigation ----------
 const VUES = {};
 // écran → onglet du bandeau
-const ONGLET = { tableau: 'tableau', lot: 'tableau', testLecture: 'tableau', voyageurs: 'voyageurs', classes: 'voyageurs', imports: 'voyageurs', fiche: 'voyageurs', saisie: 'voyageurs', ast: 'voyageurs', ceam: 'voyageurs',
+const ONGLET = { tableau: 'tableau', lot: 'tableau', testLecture: 'tableau', voyageurs: 'voyageurs', classes: 'voyageurs', imports: 'voyageurs', fiche: 'voyageurs', saisie: 'voyageurs', ast: 'voyageurs', astPrep: 'voyageurs', astLot: 'voyageurs', ceam: 'voyageurs',
   envois: 'envois', courrier: 'envois', homeoffice: 'envois', verification: 'voyageurs', reglages: 'reglages', motDePasse: 'reglages', aide: null };
 const largeEcran = () => window.matchMedia('(min-width: 1100px)').matches;
 
@@ -141,6 +155,7 @@ VUES.aide = (c, { retour } = {}) => {
   remplir();
 };
 function afficher(nom, params = {}) {
+  if (nom !== 'lot' || params.nouveau) journalVague = [];
   vueCourante = { nom, params };
   saisieEnCours = false;
   document.querySelectorAll('header nav button').forEach(b => b.classList.toggle('actif', b.dataset.vue === ONGLET[nom]));
@@ -209,7 +224,7 @@ const boutonRecharger = () => h('div', { class: 'boutons serres recharger' },
   h('button', { class: 'secondaire', onclick: () => rechargerDonnees() }, '⟳ Recharger les données'),
   h('span', { class: 'muted' }, `Chargées à ${heureCharge()} : rechargez pour voir le travail des collègues.`));
 // Retour dans l'appli après quelques minutes : rechargement automatique, sauf pendant une saisie.
-const RECHARGE_AUTO_MS = 5 * 60e3, VUES_SAISIE = new Set(['saisie', 'ast', 'ceam', 'lot', 'testLecture', 'imports', 'motDePasse', 'courrier', 'homeoffice', 'connexion', 'installation', 'creerVoyage']);
+const RECHARGE_AUTO_MS = 5 * 60e3, VUES_SAISIE = new Set(['saisie', 'ast', 'ceam', 'lot', 'testLecture', 'imports', 'motDePasse', 'courrier', 'homeoffice', 'astPrep', 'astLot', 'connexion', 'installation', 'creerVoyage']);
 let saisieEnCours = false;
 document.addEventListener('input', () => { saisieEnCours = true; }, true);
 document.addEventListener('visibilitychange', () => {
@@ -1449,10 +1464,11 @@ VUES.verification = c => {
   const tous = voyageurs();
   const classes = [...new Set(tous.filter(p => p.statut === 'eleve').map(p => p.classe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
   const choixClasse = h('select', {}, h('option', { value: '' }, 'Toutes les classes'), classes.map(k => h('option', { value: k, selected: filtreVerif.classe === k }, k)), h('option', { value: '__adultes', selected: filtreVerif.classe === '__adultes' }, 'Adultes'));
-  const choixVue = h('select', {}, [['tous', 'Tous les dossiers'], ['a_verifier', 'À vérifier (jamais ou à revérifier)'], ['ok', 'Vérifiés']].map(([k, t]) => h('option', { value: k, selected: filtreVerif.vue === k }, t)));
+  const choixVue = h('select', {}, [['tous', 'Tous les dossiers'], ['a_verifier', 'À vérifier (jamais ou à revérifier)'], ['ok', 'Vérifiés'], ['ast', 'AST à corriger (absentes, à refaire, sans marge)']].map(([k, t]) => h('option', { value: k, selected: filtreVerif.vue === k }, t)));
   const ordre = h('button', { class: 'secondaire', onclick: () => { ordreVerif = ordreVerif === 'classe' ? 'alpha' : 'classe'; afficher('verification'); } }, ordreVerif === 'classe' ? 'Ordre : par classe puis alphabétique' : 'Ordre : alphabétique');
   const selection = () => trierControle(tous.filter(p => choixClasse.value === '__adultes' ? p.statut === 'adulte' : (!choixClasse.value || p.classe === choixClasse.value)).map(ligneControle))
-    .filter(l => choixVue.value === 'tous' || (choixVue.value === 'ok' ? l.etatVerif === 'ok' : l.etatVerif !== 'ok'));
+    .filter(l => choixVue.value === 'tous' || (choixVue.value === 'ast' ? l.statut === 'eleve' && !!l.cases.ast.alerte : choixVue.value === 'ok' ? l.etatVerif === 'ok' : l.etatVerif !== 'ok'));
+  const boutonLot = h('button', { onclick: () => afficher('astLot', { ids: selection().map(l => l.id) }) }, 'Préparer toutes ces AST');
   const corps = h('tbody'), resume0 = h('p', { class: 'hint' });
   const remplir = () => {
     filtreVerif = { classe: choixClasse.value, vue: choixVue.value };
@@ -1462,7 +1478,8 @@ VUES.verification = c => {
       const cellule = (cle, z) => h('td', { class: [z.mono ? 'mono' : '', z.muet ? 'muted' : '', cle === 'nom' ? 'nom' : ''].filter(Boolean).join(' '), title: z.info || null },
         z.alerte ? h('span', { class: 'alerte ' + z.alerte, 'aria-label': z.info || 'à vérifier' }, '⚠️') : null,
         cle === 'nom' ? h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id: x.id }); } }, h('b', {}, z.l1)) : z.l1,
-        z.l2 ? h('div', { class: 'l2' }, z.l2) : null);
+        z.l2 ? h('div', { class: 'l2' }, z.l2) : null,
+        cle === 'ast' && AP.preparable(p) ? h('button', { class: 'edit-ast ' + (AP.astBonne(p, base.voyage) ? 'gris' : 'orange'), title: AP.astBonne(p, base.voyage) ? 'Éditer l\'AST préremplie (l\'AST retenue est déjà bonne)' : 'Éditer l\'AST préremplie (absente ou à corriger)', onclick: () => afficher('astPrep', { id: x.id }) }, '✎') : null);
       return h('tr', {},
         h('td', {}, k + 1), h('td', {}, pt(x.etat)),
         ...CASES_CONTROLE.map(([cle]) => cellule(cle, x.cases[cle])),
@@ -1472,6 +1489,7 @@ VUES.verification = c => {
     }));
     const n = tous.length, aV = tous.filter(p => etatVerification(p) !== 'ok').length;
     resume0.textContent = `${l.length} dossier(s) affiché(s) · ${n - aV} vérifié(s) sur ${n} · ${aV} à vérifier`;
+    boutonLot.classList.toggle('hidden', choixVue.value !== 'ast' || !l.length);
   };
   [choixClasse, choixVue].forEach(x => x.addEventListener('input', remplir));
   const telecharger = async (fab, nom) => {
@@ -1486,6 +1504,7 @@ VUES.verification = c => {
     h('section', {}, h('div', { class: 'grille' }, h('div', {}, choixClasse), h('div', {}, choixVue)),
       h('div', { class: 'boutons serres' }, ordre,
         h('button', { onclick: () => telecharger(l => K.tableauControle(l, base.voyage, { parClasse: ordreVerif === 'classe', filigrane: filigrane(), colonnes: CASES_CONTROLE }), 'controle-tableau') }, 'Tableau récapitulatif (PDF)'),
+        boutonLot,
         h('button', { class: 'secondaire', onclick: () => telecharger(l => K.fichesControle(l.map(x => ficheControle(base.personnes.get(x.id))), base.voyage, { filigrane: filigrane() }), 'controle-fiches') }, 'Fiches de contrôle (PDF)')),
       resume0,
       h('p', { class: 'hint' }, '⚠️ : élément manquant ou à surveiller (détail en passant la souris dessus, ou dans le dossier). Comparez chaque ligne au dossier papier, puis « Vérifié ». Tout prof peut vérifier, même un dossier déjà vérifié : la dernière vérification est retenue et leur nombre est compté. Un dossier modifié depuis sa dernière vérification repasse « à revérifier ». Les PDF suivent la sélection et l\'ordre affichés.')),
@@ -1746,7 +1765,7 @@ function replierRubriques(c, p, b) {
 }
 function resume(type, x) {
   if (type === 'ceam') return `${x.provisoire ? 'Certificat provisoire' : 'CEAM'} de ${x.nom || '?'} ${x.prenoms || ''}, expire le ${fr(x.expiration)}`;
-  if (type === 'ast') return `AST signée par ${x.signataireNom || '?'} ${x.signatairePrenoms || ''}, valable jusqu'au ${fr(x.finValidite)}${x.signee ? '' : ' (NON signée)'}`;
+  if (type === 'ast') return `AST ${x.prepare && !x.signee ? 'préparée par l\'appli pour' : 'signée par'} ${x.signataireNom || '?'} ${x.signatairePrenoms || ''}, valable jusqu'au ${fr(x.finValidite)}${x.signee ? '' : x.prepare ? ' (à faire signer)' : ' (NON signée)'}`;
   return `${TYPES_PIECE[x.format] || (x.piece === 'P' ? 'Passeport' : 'Carte d\'identité')} n° ${x.numero || '?'} · ${x.nom} ${x.prenoms || ''} · ${x.nationalite || '?'} · expire le ${fr(x.expiration)}`;
 }
 const LIGNES_COMPARAISON0 = {
@@ -1816,7 +1835,7 @@ function sectionPieces(p, type, titre, sauver, aide) {
     ? y => h('table', {}, [['nom', 'Nom'], ['prenoms', 'Prénoms'], ['naissance', 'Né(e) le', 'date'], ['expiration', 'Expire le', 'date']].filter(([k]) => y[k]).map(([k, lib, t]) => h('tr', {}, h('td', { style: 'width:18px' }, pt((y.etats || {})[k])), h('td', {}, lib), h('td', {}, h('b', {}, t ? fr(y[k]) : y[k])))))
     : type === 'ast'
     ? y => h('div', {}, h('p', {}, `Enfant : ${y.enfantNom || '—'} ${y.enfantPrenoms || ''} · Signataire : ${y.signataireNom || '—'} ${y.signatairePrenoms || ''}${y.qualite ? ' (' + y.qualite + ')' : ''}`),
-      h('p', {}, `Valable jusqu'au ${fr(y.finValidite)} · ${y.signee ? 'signée' : 'NON signée'}`),
+      h('p', {}, `Valable jusqu'au ${fr(y.finValidite)} · ${y.signee ? 'signée' : y.prepare ? `préparée par l'appli, à faire signer${y.envoyeeLe ? ` (envoyée le ${fr(y.envoyeeLe.slice(0, 10))})` : ''}` : 'NON signée'}`),
       y.telephone || y.courriel ? h('p', {}, `Contact du parent : ${[y.telephone, y.courriel].filter(Boolean).join(' · ')}`) : null)
     : y => h('table', {}, CHAMPS_ID.filter(([k]) => y[k]).map(([k, lib, t]) => h('tr', {}, h('td', { style: 'width:18px' }, pt((y.etats || {})[k])), h('td', {}, lib.replace(/ \(.*\)$/, '')), h('td', {}, h('b', {}, t === 'date' ? fr(y[k]) : y[k])))));
   const vue = type === 'ast' ? 'ast' : type === 'ceam' ? 'ceam' : 'saisie';
@@ -1827,7 +1846,8 @@ function sectionPieces(p, type, titre, sauver, aide) {
     h('div', { class: 'boutons serres' },
       x ? h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'corriger' }) }, 'Corriger') : null,
       h('button', { class: 'secondaire', onclick: () => afficher(vue, { id: p.id, cible: type, mode: 'nouvelle' }) }, x ? (type === 'ast' ? 'Nouvelle AST (refaite)' : type === 'ceam' ? 'Autre CEAM, à la main' : 'Autre pièce, à la main') : (type === 'ast' ? 'Saisir l\'AST reçue' : 'Saisir à la main')),
-      x ? h('button', { class: 'danger', onclick: () => invalider(x.uid, 'cette pièce') }, 'Invalider (perte, vol, erreur)') : null),
+      x ? h('button', { class: 'danger', onclick: () => invalider(x.uid, 'cette pièce') }, 'Invalider (perte, vol, erreur)') : null,
+      type === 'ast' && AP.preparable(p) ? h('button', { class: 'secondaire', title: 'Cerfa 15646 prérempli d\'après les pièces de l\'enfant et du parent', onclick: () => afficher('astPrep', { id: p.id }) }, pt(AP.astBonne(p, base.voyage) ? 'gris' : 'orange'), ' Éditer l\'AST préremplie') : null),
     liste.length ? h('details', { open: !x }, h('summary', {}, `Autres pièces reçues (${liste.length})`),
       h('ul', { class: 'liste-bilan' }, liste.map(y => h('li', {}, pt(y.invalide ? 'rouge' : 'gris'), h('div', {},
         h('div', {}, resume(type, y)),
@@ -1942,6 +1962,203 @@ VUES.ast = (c, { id, images, mode = 'nouvelle', lecture = null, extraits = null 
         const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer([p], `AST ${quoi}`); return true; });
         if (ok) { message(`AST ${quoi}.${suite}`); afficher('fiche', { id }); }
       } }, 'Valider et enregistrer'))));
+};
+
+// =====================================================================
+// AST préparée par l'appli : Cerfa 15646 prérempli, PDF, courriel, lot
+// =====================================================================
+let modeleCerfa = null;
+async function chargerCerfa() {
+  if (!modeleCerfa) { const m = await AP.modeleGarde(); if (m) modeleCerfa = { octets: m.octets, nom: m.nom }; }
+  return modeleCerfa;
+}
+/** Le formulaire officiel, choisi une fois et gardé sur l'appareil (jamais dans le dépôt, jamais envoyé). */
+function blocModeleCerfa() {
+  const zone = h('div');
+  const fichier = h('input', { type: 'file', accept: 'application/pdf,.pdf', onchange: async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const octets = new Uint8Array(await f.arrayBuffer());
+    const ok = await agir('Vérification du formulaire…', async () => { await AP.verifierModele(octets); return true; });
+    if (!ok) return;
+    await AP.garderModele(octets, f.name);
+    modeleCerfa = { octets, nom: f.name }; maj();
+  } });
+  const maj = () => zone.replaceChildren(modeleCerfa
+    ? h('p', { class: 'hint' }, pt('vert'), ` Formulaire officiel prêt : ${modeleCerfa.nom}. `, h('button', { class: 'petit secondaire', onclick: async () => { modeleCerfa = null; await AP.oublierModele(); maj(); } }, 'Oublier sur cet appareil'))
+    : h('div', { class: 'bandeau orange' }, h('p', {}, 'Choisissez une fois le formulaire officiel Cerfa 15646 « Autorisation de sortie du territoire » (PDF à remplir, téléchargé sur service-public.gouv.fr). Il est gardé sur cet appareil, jamais envoyé.'), fichier));
+  maj(); chargerCerfa().then(maj);
+  return zone;
+}
+const modeleMessageAst = () => ({ ...K.AST_DEFAUT, ...(base.voyage.courrierAst || {}) });
+/** Ce qu'on écrit à la famille : l'AST jointe, puis ce qui manque encore au dossier (mêmes phrases que la relance). */
+function manqueAst(p) {
+  const i = bilan(p, base.voyage).items.find(x => x.cle === 'ast');
+  const recue = p.ast && !p.ast.prepare && i && i.etat !== 'vert' ? ` (celle reçue ne convient pas : ${i.texte})` : '';
+  return [`l'autorisation de sortie du territoire ci-jointe, préremplie : à vérifier, compléter, dater et signer${recue}`,
+    ...manquePourFamille(p).filter(m => !/^l'autorisation de sortie/.test(m))];
+}
+function enregistrerFichier(octets, nom, type = 'application/pdf') {
+  const a = h('a', { href: URL.createObjectURL(new Blob([octets], { type })), download: nom });
+  document.body.append(a); a.click(); a.remove();
+}
+/** PDF d'une famille : page de garde (le message) puis le Cerfa rempli. */
+async function pdfAst(p, val, { aplatir = false } = {}) {
+  if (!(await chargerCerfa())) throw new Error('Choisissez d\'abord le formulaire officiel Cerfa 15646.');
+  const couverture = await K.fabriquer([{ ...p, manque: manqueAst(p) }], base.voyage, modeleMessageAst(), { filigrane: filigrane() });
+  return AP.remplir(modeleCerfa.octets, val, { couverture, aplatir, filigrane: filigrane() });
+}
+const valeursDe = C => Object.fromEntries(Object.entries(C).map(([k, x]) => [k, x.v]));
+/** Garde l'AST préparée dans le dossier (« à faire signer »), sauf si l'AST retenue est déjà bonne. Une AST signée n'est jamais remplacée. */
+function noterPreparee(p, val, place, extra = {}) {
+  if (AP.astBonne(p, base.voyage)) return false;
+  const x = { ...AP.versDossier(val, place), ...extra, ...signature() };
+  const deja = AP.astPreparee(p);
+  if (deja === p.ast) Pi.corriger(p, 'ast', x);
+  else if (deja) Object.assign(deja, x);                  // préparée gardée à côté d'une AST signée : mise à jour
+  // une AST signée encore acceptable (valable au retour, même sans marge) reste la retenue ; une AST signée périmée avant le retour passe dans les autres pièces
+  else Pi.ajouter(p, 'ast', x, !(p.ast && p.ast.signee && p.ast.finValidite && p.ast.finValidite >= base.voyage.retour));
+  return true;
+}
+/** Courriel depuis la boîte du prof : feuille de partage (PDF joint) si l'appareil la propose, sinon PDF téléchargé + courriel prérempli. */
+async function envoyerAst(p, octets, courriel) {
+  const nom = AP.nomFichier(p), t = K.texteMessage(modeleMessageAst(), { ...p, manque: manqueAst(p) }, base.voyage);
+  const f = new File([octets], nom, { type: 'application/pdf' });
+  if (courriel) { try { await navigator.clipboard.writeText(courriel); } catch { /* presse-papiers refusé */ } }
+  if (navigator.canShare && navigator.share) {
+    let peut = false; try { peut = navigator.canShare({ files: [f] }); } catch { /* non */ }
+    if (peut) {
+      try { await navigator.share({ files: [f], title: t.sujet, text: t.corps }); return 'partage'; }
+      catch (e) { if (e && e.name === 'AbortError') return null; }
+    }
+  }
+  enregistrerFichier(octets, nom);
+  const a = h('a', { href: `mailto:${encodeURIComponent(courriel || '')}?subject=${encodeURIComponent(t.sujet)}&body=${encodeURIComponent(`${t.corps}\n\n[Pièce jointe à ajouter : ${nom}, enregistré dans vos téléchargements]`)}` });
+  document.body.append(a); a.click(); a.remove();
+  return 'courriel';
+}
+const messageEnvoi = (mode, courriel) => mode === 'partage'
+  ? `PDF transmis à l'appli de messagerie choisie.${courriel ? ` Adresse du parent copiée : ${courriel} (à coller dans « À »).` : ' Adresse du parent inconnue : à saisir.'}`
+  : `PDF enregistré dans vos téléchargements et courriel prérempli ouvert : joignez le PDF avant d'envoyer.${courriel ? '' : ' Adresse du parent inconnue : à saisir.'}`;
+
+VUES.astPrep = (c, { id, place = null }) => {
+  const p = structuredClone(base.personnes.get(id)), v = base.voyage;
+  const retour = h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('fiche', { id }); } }, '← Retour au dossier'));
+  if (!AP.preparable(p)) return ap(c, retour, h('h1', {}, 'AST préremplie'), h('p', {}, 'Il faut la pièce d\'identité de l\'enfant et celle d\'au moins un parent.'));
+  const { presents, propose } = AP.parentsPossibles(p);
+  if (!presents.includes(place)) place = propose;
+  const C = AP.preparer(p, place, v, { contacts: (entreeDe(p) || {}).contacts || [] });
+  const bonne = AP.astBonne(p, v);
+  const entrees = {};
+  const bloc = ([k, lib, sorte]) => {
+    const x = C[k];
+    const sel = (opts) => h('select', {}, opts.map(([o, t]) => h('option', { value: o, selected: x.v === o }, t)));
+    const e = sorte === 'date' ? champDate(x.v)
+      : sorte === 'qualite' ? sel([['pere', 'Père'], ['mere', 'Mère'], ['autre', 'Autre']])
+      : sorte === 'type' ? sel([['', '—'], ['cni', 'Carte nationale d\'identité'], ['passeport', 'Passeport'], ['autre', 'Autre']])
+      : sorte === 'voie' ? sel([['', '—'], ...AP.TYPES_VOIE.map(t => [t, t])])
+      : h('input', { type: k === 'courriel' ? 'email' : k === 'telephone' ? 'tel' : 'text', value: x.v });
+    entrees[k] = e;
+    return h('div', { class: 'champ' }, pt(x.etat), h('div', {}, h('label', {}, lib), e, h('div', { class: 'note' }, x.source)));
+  };
+  const lire = () => Object.fromEntries(Object.entries(entrees).map(([k, e]) => [k, String(e.value || '').trim()]));
+  const choixParent = presents.length > 1
+    ? h('div', {}, h('label', {}, 'Parent signataire'), h('select', { onchange: e => afficher('astPrep', { id, place: e.target.value }) }, presents.map(t => h('option', { value: t, selected: t === place }, LIBELLE_PARENT[t] + (t === propose ? ' (proposé)' : '')))))
+    : h('p', { class: 'hint' }, `Parent signataire : ${LIBELLE_PARENT[place]} (seule pièce de parent reçue).`);
+  const groupes = [['1. Enfant', 0, 5], ['2. Parent signataire', 5, 14], ['Adresse et contact', 14, 23], ['3. Durée', 23, 24], ['5. Pièce jointe par le parent', 24, 28]];
+  const apres = async (val, extra = {}) => {
+    const q = structuredClone(base.personnes.get(id));
+    if (!noterPreparee(q, val, place, extra)) return false;
+    return agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'AST préparée par l\'appli (à faire signer)'); return true; });
+  };
+  ap(c, retour, h('h1', {}, `AST préremplie — ${p.nom} ${p.prenom}`), blocModeleCerfa(),
+    h('section', {}, choixParent,
+      h('p', { class: 'hint' }, 'Formulaire Cerfa 15646 prérempli d\'après les pièces de l\'enfant et du parent, les téléphones de l\'ENT et les dates du voyage. ', pt('vert'), ' tiré d\'une pièce, de l\'ENT ou du voyage ; ', pt('orange'), ' à compléter, ou repris d\'une AST déjà validée (sans vérification sur une pièce). Signature et date de signature restent vierges : la famille date et signe. Une valeur contestée de l\'AST reçue n\'est jamais reprise.'),
+      ...groupes.map(([t, a, b]) => h('div', {}, h('h3', {}, t), h('div', { class: 'grille' }, CASES_AST_PREP().slice(a, b).map(bloc)))),
+      h('p', { class: 'hint' }, bonne
+        ? 'L\'AST retenue est déjà bonne (signée, valable plus d\'une semaine après le retour) : le PDF est fabriqué, le dossier n\'est pas modifié.'
+        : 'À l\'enregistrement du PDF ou à l\'envoi, l\'AST préparée est gardée dans le dossier « à faire signer » jusqu\'au retour de l\'exemplaire signé. Une AST signée encore valable au retour reste la retenue ; sinon l\'AST reçue passe dans les autres pièces (rien n\'est effacé).'),
+      h('p', { class: 'hint' }, 'L\'ENT ne donne pas les courriels : l\'adresse vient d\'une AST déjà validée, sinon saisissez-la.'),
+      h('div', { class: 'boutons' },
+        h('button', { onclick: async () => {
+          const val = lire(), o = await agir('Fabrication du PDF…', () => pdfAst(p, val)); if (!o) return;
+          enregistrerFichier(o, AP.nomFichier(p));
+          const ok = await apres(val);
+          message(`PDF prêt${ok ? ' ; AST gardée dans le dossier, à faire signer' : ''}. Il contient des données personnelles : supprimez le fichier après usage.`);
+          if (ok) afficher('fiche', { id });
+        } }, 'PDF'),
+        h('button', { class: 'secondaire', onclick: async () => {
+          const val = lire(), o = await agir('Fabrication du PDF…', () => pdfAst(p, val)); if (!o) return;
+          const mode = await envoyerAst(p, o, val.courriel); if (!mode) return;
+          await apres(val, { envoyeeLe: new Date().toISOString() });
+          message(messageEnvoi(mode, val.courriel));
+        } }, 'Envoyer par courriel'))));
+};
+const CASES_AST_PREP = () => AP.CASES;
+
+VUES.astLot = (c, { ids = [] }) => {
+  const v = base.voyage;
+  const liste = ids.map(i => base.personnes.get(i)).filter(p => p && p.statut === 'eleve');
+  const ok = liste.filter(AP.preparable), sans = liste.filter(p => !AP.preparable(p));
+  const coches = new Map(ok.map(p => [p.id, h('input', { type: 'checkbox', checked: true })]));
+  const choisis = () => ok.filter(p => coches.get(p.id).checked);
+  const etat = id => { const a = AP.astPreparee(base.personnes.get(id)); return a && a.envoyeeLe ? ['vert', `envoyée le ${fr(a.envoyeeLe.slice(0, 10))}`] : ['orange', 'à envoyer']; };
+  const cellulesEtat = new Map();
+  const majEtat = id => { const [e, t] = etat(id); cellulesEtat.get(id).replaceChildren(pt(e), ` ${t}`); };
+  /** Prépare un dossier avec le parent proposé ; garde l'AST « à faire signer » s'il n'en a pas de bonne. */
+  const un = async (id, opts = {}, extra) => {
+    const q = structuredClone(base.personnes.get(id)), place = AP.parentsPossibles(q).propose;
+    const val = valeursDe(AP.preparer(q, place, v, { contacts: (entreeDe(q) || {}).contacts || [] }));
+    const octets = await pdfAst(q, val, opts);
+    const modifie = extra !== false && noterPreparee(q, val, place, extra || {});
+    return { q, val, octets, modifie };
+  };
+  const tous = async (opts) => {
+    const sel = choisis(); if (!sel.length) throw new Error('Aucun dossier coché.');
+    const out = [];
+    for (const p of sel) out.push(await un(p.id, opts));
+    const modifies = out.filter(o => o.modifie).map(o => o.q);
+    if (modifies.length) await base.enregistrer(modifies, `${modifies.length} AST préparée(s) par l'appli (à faire signer)`);
+    return out;
+  };
+  const corps = h('tbody', {}, ok.map(p => {
+    const place = AP.parentsPossibles(p).propose, cel = h('td');
+    cellulesEtat.set(p.id, cel);
+    return h('tr', {}, h('td', {}, coches.get(p.id)), h('td', {}, h('b', {}, `${p.nom} ${p.prenom}`), h('div', { class: 'muted' }, p.classe || '')),
+      h('td', {}, LIBELLE_PARENT[place]), cel,
+      h('td', {}, h('div', { class: 'boutons serres' },
+        h('button', { class: 'petit', onclick: async () => {
+          const r = await agir('Fabrication du PDF…', () => un(p.id, {}, false)); if (!r) return;
+          const mode = await envoyerAst(r.q, r.octets, r.val.courriel); if (!mode) return;
+          const q = structuredClone(base.personnes.get(p.id));
+          if (noterPreparee(q, r.val, AP.parentsPossibles(q).propose, { envoyeeLe: new Date().toISOString() }))
+            await agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'AST préparée envoyée à la famille'); return true; });
+          majEtat(p.id); message(messageEnvoi(mode, r.val.courriel));
+        } }, 'Envoyer'),
+        h('button', { class: 'petit secondaire', onclick: () => afficher('astPrep', { id: p.id }) }, 'Éditer'))));
+  }));
+  ok.forEach(p => majEtat(p.id));
+  ap(c, h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); afficher('verification'); } }, '← Retour à la vérification')),
+    h('h1', {}, 'AST à corriger : préparation en lot'), blocModeleCerfa(),
+    h('section', {},
+      h('p', { class: 'hint' }, 'Chaque AST est préremplie avec le parent proposé (le signataire de l\'AST reçue, sinon la mère, puis le père) ; pour en changer ou compléter une case, « Éditer ». Seuls les dossiers cochés sont préparés, gardés « à faire signer » et envoyés. Chaque PDF commence par le message à la famille (ce qui manque ou est à corriger), puis le Cerfa.'),
+      h('div', { class: 'boutons serres' },
+        h('button', { class: 'petit secondaire', onclick: () => coches.forEach(x => { x.checked = true; }) }, 'Tout cocher'),
+        h('button', { class: 'petit secondaire', onclick: () => coches.forEach(x => { x.checked = false; }) }, 'Tout décocher')),
+      h('div', { class: 'tableau-large' }, h('table', { class: 'lot-ast' }, h('thead', {}, h('tr', {}, ['', 'Élève', 'Parent', 'Envoi', ''].map(t => h('th', {}, t)))), corps)),
+      sans.length ? h('p', { class: 'hint' }, `Non préparables (il manque la pièce de l'enfant ou celle d'un parent) : ${sans.map(p => `${p.nom} ${p.prenom}`).join(', ')}.`) : null,
+      h('div', { class: 'boutons' },
+        h('button', { onclick: async () => {
+          const out = await agir('Fabrication des PDF…', () => tous({})); if (!out) return;
+          enregistrerFichier(XL.zip(out.map(o => ({ nom: AP.nomFichier(o.q), octets: o.octets }))), `ast-a-faire-signer-${new Date().toISOString().slice(0, 10)}.zip`, 'application/zip');
+          ok.forEach(p => majEtat(p.id));
+          message(`${out.length} PDF dans le fichier .zip (un par famille). Données personnelles : supprimez le fichier après usage.`);
+        } }, 'Télécharger les PDF (.zip)'),
+        h('button', { class: 'secondaire', onclick: async () => {
+          const out = await agir('Fabrication du PDF…', async () => { const r = await tous({ aplatir: true }); return AP.reunir(r.map(o => o.octets)); }); if (!out) return;
+          enregistrerFichier(out, `ast-a-imprimer-${new Date().toISOString().slice(0, 10)}.pdf`);
+          ok.forEach(p => majEtat(p.id));
+          message('PDF prêt : toutes les AST cochées à la suite, chacune précédée de son message. Données personnelles : supprimez le fichier après usage.');
+        } }, 'Un seul PDF à imprimer'))));
 };
 
 /** Saisie ou correction d'une CEAM ; `lecture` = résultat de D.lireCeam sur la photo. */
@@ -2452,6 +2669,9 @@ function carte(piece, zone, eleveFixe, { test = false } = {}) {
   async function validerDocument() {
     let val;
     try { val = form.lire(); } catch (e) { return message(e.message, true); }
+    // dépôt en lot réel : diagnostic anonyme de la carte, gardé en mémoire le temps de la vague
+    let diagVague = null;
+    if (!eleveFixe && !nouveau && sorte !== 'inconnu') { try { diagVague = entreeDiag(ecartsCourants(), 'validé', 0); } catch { diagVague = null; } }
     const cibles = dest.plusieurs && !sel.manuel ? dest.cibles.filter(c => sel.coches.has(c.v)) : [{ v: sel.v, place: sel.place }];
     const type = c => sorte === 'piece' ? (c.place || sel.place) : sorte;
     const avant = new Map(), crees = [];
@@ -2482,6 +2702,7 @@ function carte(piece, zone, eleveFixe, { test = false } = {}) {
     const quoi = textes.map(x => `${SORTES[x.t]} validée : ${x.etat}`).join(' ; ');
     const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer(ps, quoi, annuaire); return true; });
     if (!ok) return;
+    if (diagVague) { journalVague.push({ ...diagVague, n: journalVague.length + 1 }); majDiagVague(); }
     finir();
     const resume = textes.map(x => `${x.p.nom} ${x.p.prenom} (${sorte === 'piece' ? PLACE_COURTE[x.t] || SORTES[x.t] : SORTES[x.t]})`).join(', ');
     messageAnnulable(`Rangée dans le dossier de ${resume} : ${textes[0].etat}.${textes.map(x => x.suite).join('')}`, async () => {
@@ -2501,26 +2722,34 @@ function carte(piece, zone, eleveFixe, { test = false } = {}) {
   }
 
   // ----- mode test : on note ce qui a été corrigé, sans aucune valeur -----
-  function noterTest(ecarts, statut) {
+  function entreeDiag(ecarts, statut, n) {
     let diag; try { diag = JSON.parse(L.diagnostic(piece, resultat)); } catch { diag = null; }
     const d = form && sorte !== 'inconnu' ? destination(sorte, valeursDest(), null) : null;
-    journalTest.push({ n: journalTest.length + 1, type: typeLib(), statut, dureeLecture: piece.unites.reduce((t, u) => t + (u.duree || 0), 0), dureeVerification: Math.round((Date.now() - debut) / 1000),
+    return { n, type: typeLib(), statut, dureeLecture: piece.unites.reduce((t, u) => t + (u.duree || 0), 0), dureeVerification: Math.round((Date.now() - debut) / 1000),
       images: piece.unites.length, rattachement: piece.rattachement ? { niveau: piece.rattachement.niveau, preuves: piece.rattachement.preuves, plusieursCartes: (piece.rattachement.aussi || []).length > 0 } : null,
       etats: resultat, extraits: form && form.extraitsTrouves ? form.extraitsTrouves : undefined, destination: d ? { niveau: d.niveau, candidats: d.cibles.length + d.choix.length } : null,
-      ecarts, diagnostic: diag });
+      ecarts, diagnostic: diag };
+  }
+  function noterTest(ecarts, statut) {
+    journalTest.push(entreeDiag(ecarts, statut, journalTest.length + 1));
     piece.unites.forEach(u => { u.traitee = true; }); oublierImages(piece);
     afficherCartesTest(zone);
   }
-  function validerTest() {
+  /** Corrections faites par le prof (décrites sans valeur) ; lève une erreur si le formulaire est incomplet. */
+  function ecartsCourants() {
     if (sorte === 'piece') {
-      let val; try { val = form.lire(); } catch (e) { return message(e.message, true); }
+      const val = form.lire();
       const lus = Object.fromEntries(Object.entries(lu.champs).map(([k, x]) => [k, x.valeur || '']));
-      return noterTest(TL.ecarts(lus, val, CHAMPS_ID.map(([k]) => k)), 'validé');
+      return TL.ecarts(lus, val, CHAMPS_ID.map(([k]) => k));
     }
     const v = form.valeurs(), champs = sorte === 'ast' ? CHAMPS_AST : CHAMPS_CEAM;
     const lus = Object.fromEntries(champs.map(([k]) => [k, form.lus[k] === undefined ? '' : form.lus[k]]));
     const vv = Object.fromEntries(champs.map(([k]) => [k, typeof v[k] === 'boolean' ? (v[k] ? 'oui' : '') : v[k]]));
-    noterTest(TL.ecarts(lus, vv, champs.filter(([, , t]) => t !== 'case' && t !== 'qualite' && t !== 'type').map(([k]) => k)), 'validé');
+    return TL.ecarts(lus, vv, champs.filter(([, , t]) => t !== 'case' && t !== 'qualite' && t !== 'type').map(([k]) => k));
+  }
+  function validerTest() {
+    let e; try { e = ecartsCourants(); } catch (err) { return message(err.message, true); }
+    noterTest(e, 'validé');
   }
 
   monter();
@@ -2570,14 +2799,25 @@ VUES.lot = (c, { nouveau } = {}) => {
         h('button', { class: nouveau ? 'secondaire' : null, onclick: () => capturer('fichiers', resultats, null) }, 'Importer un PDF ou des photos'),
         nouveau ? null : h('button', { class: 'secondaire', onclick: () => capturer('photo', resultats, null) }, 'Prendre une photo'))),
     resultats,
+    nouveau ? null : h('div', { id: 'diagVague' }),
     h('p', { class: 'hint' }, 'Supprimez le PDF du copieur et de votre ordinateur une fois le dépôt terminé.'));
+  majDiagVague();
   if (depots.has('lot')) afficherCartes(resultats, null);
 };
 
 // =====================================================================
 // Mode test de lecture (depuis la démonstration) : rien n'est enregistré
 // =====================================================================
-let journalTest = [];   // un élément par document validé ou ignoré ; seulement en mémoire, sans aucune valeur lue
+let journalTest = [];
+// dépôt en lot réel : diagnostic anonyme de chaque carte validée, en mémoire seulement, effacé en quittant l'écran
+let journalVague = [];
+function majDiagVague() {
+  const z = document.getElementById('diagVague');
+  if (!z) return;
+  z.replaceChildren(...(journalVague.length ? [h('section', {}, h('h2', {}, 'Diagnostics de cette vague'),
+    h('p', { class: 'hint' }, `${journalVague.length} document(s) validé(s) dans cette vague. Le diagnostic anonyme (sans nom, date, numéro ni image) n'est gardé que sur cet écran : il est effacé dès que vous le quittez. Rien n'est envoyé.`),
+    h('div', { class: 'boutons' }, h('button', { class: 'secondaire', onclick: () => exporterTest(journalVague, 'diagnostics-vague') }, 'Exporter les diagnostics de cette vague')))] : []));
+}   // un élément par document validé ou ignoré ; seulement en mémoire, sans aucune valeur lue
 
 VUES.testLecture = c => {
   if (!enDemo()) { afficher('tableau'); return; }
@@ -2612,18 +2852,18 @@ function afficherCartesTest(zone) {
   zone.dispatchEvent(new Event('journal'));
 }
 
-function exporterTest() {
+function exporterTest(journal = journalTest, prefixe = 'diagnostics-lecture') {
   const texte = JSON.stringify({ appli: 'voyage-uk', format: 'diagnostics-lecture', version: 1, le: new Date().toISOString().slice(0, 16), ...TL.navigateur(),
     ecran: `${screen.width}x${screen.height}@${window.devicePixelRatio || 1}`,
-    note: 'dureeLecture en millisecondes (le premier document de la séance inclut le chargement des moteurs) ; dureeVerification en secondes', documents: journalTest });
+    note: 'dureeLecture en millisecondes (le premier document de la séance inclut le chargement des moteurs) ; dureeVerification en secondes', documents: journal });
   const zone = h('textarea', { readonly: true, style: 'min-height:220px;font:12px/1.4 ui-monospace,Menlo,Consolas,monospace' }); zone.value = texte;
   const fond = h('div', { id: 'choix' });
   ap(fond, h('div', { class: 'carte' }, h('h2', {}, 'Diagnostics de lecture'),
-    h('p', { class: 'hint' }, `${journalTest.length} document(s). Aucun nom, aucune date, aucun numéro, aucune image : les lettres lues sont remplacées par A, les chiffres par 9, et les corrections sont décrites sans leur valeur. Téléchargez le fichier ou copiez le texte, puis envoyez-le.`),
+    h('p', { class: 'hint' }, `${journal.length} document(s). Aucun nom, aucune date, aucun numéro, aucune image : les lettres lues sont remplacées par A, les chiffres par 9, et les corrections sont décrites sans leur valeur. Téléchargez le fichier ou copiez le texte, puis envoyez-le.`),
     zone,
     h('div', { class: 'boutons' },
       h('button', { onclick: () => {
-        const a = h('a', { href: URL.createObjectURL(new Blob([texte], { type: 'application/json' })), download: `diagnostics-lecture-${new Date().toISOString().slice(0, 10)}.json` });
+        const a = h('a', { href: URL.createObjectURL(new Blob([texte], { type: 'application/json' })), download: `${prefixe}-${new Date().toISOString().slice(0, 10)}.json` });
         document.body.append(a); a.click(); a.remove();
       } }, 'Télécharger le fichier'),
       h('button', { class: 'secondaire', onclick: async () => { try { await navigator.clipboard.writeText(texte); message('Diagnostics copiés.'); } catch { zone.select(); message('Sélectionnez le texte et copiez-le.'); } } }, 'Copier'),

@@ -25,6 +25,52 @@
     return m[a.length][b.length];
   }
 
+  // ---------- lettre mal lue (photocopie, marques anti-copie) ----------
+  /** Erreurs tolérées dans un mot de n lettres : aucune sous 3 lettres, une, deux à partir de 8. */
+  const tolMot = n => (n >= 8 ? 2 : n >= 3 ? 1 : 0);
+  /**
+   * Remet dans le texte imprimé les lettres de la MRZ là où elles diffèrent, en gardant accents, casse, tirets et séparateurs.
+   * mrz : suite de mots de la MRZ (clés) ; prefixeDernier : le dernier mot de la MRZ peut n'être que le début du mot imprimé.
+   * Renvoie { texte, corrigees } ou null si un mot ne tombe pas assez près.
+   */
+  function corrigerSelonMrz(texte, motsMrz, { prefixe = false } = {}) {
+    // un chiffre au milieu d'un mot (« Charl0tte ») compte comme une lettre mal lue
+    const kc = ch => (/\d/.test(ch) ? '#' : cle(ch));
+    const morceaux = String(texte).split(/([\p{L}\d'’]*\p{L}[\p{L}\d'’]*)/u);
+    const motsImp = morceaux.map((m, i) => (i % 2 ? i : -1)).filter(i => i >= 0);
+    if (motsImp.length < motsMrz.length) return null;
+    let corrigees = 0;
+    for (let x = 0; x < motsMrz.length; x++) {
+      const i = motsImp[x], imp = morceaux[i], m = motsMrz[x];
+      const lettres = [...imp].filter(ch => kc(ch).length);
+      const k = lettres.map(kc).join('');
+      const comparee = prefixe ? k.slice(0, m.length) : k;
+      if (comparee === m) continue;
+      const d = distance(comparee, m);
+      if (d > tolMot(m.length)) return null;
+      const hamming = comparee.length === m.length ? [...m].filter((c, j) => c !== comparee[j]).length : Infinity;
+      if (hamming <= tolMot(m.length)) {
+        // lettres mal lues à la même place : remplacées une à une (la lettre imprimée est gardée si c'est la même, accent compris)
+        let n = 0;
+        const cars = [...imp];
+        morceaux[i] = cars.map((ch, j) => {
+          if (!kc(ch).length) return ch;
+          const attendu = m[n++];
+          if (attendu === undefined || kc(ch) === attendu) return ch;
+          // un chiffre prend la casse de la lettre qui le précède (ou qui le suit en début de mot)
+          const voisin = cars.slice(0, j).reverse().find(c => /\p{L}/u.test(c)) || cars.slice(j + 1).find(c => /\p{L}/u.test(c));
+          const minuscule = /\d/.test(ch) ? !!voisin && voisin !== voisin.toUpperCase() : ch === ch.toLowerCase();
+          return minuscule ? attendu.toLowerCase() : attendu;
+        }).join('');
+      } else if (!prefixe) {
+        // lettre en trop ou en moins : le mot de la MRZ, dans la casse de l'imprimé (accents à vérifier)
+        morceaux[i] = imp === imp.toUpperCase() ? m : m.charAt(0) + m.slice(1).toLowerCase();
+      } else return null;
+      corrigees += d;
+    }
+    return { texte: morceaux.join(''), corrigees };
+  }
+
   /** Lettres douteuses d'un extrait : faible confiance, ou alternative qui est la même lettre avec un autre accent. */
   function lettresDouteuses(caracteres) {
     const out = [];
@@ -195,6 +241,31 @@
         }
       }
     }
+    return best || prenomsTolerants(lignes, motsMrz, tronques);
+  }
+  /**
+   * Seconde passe : une ou deux lettres mal lues par prénom (photocopie, marques anti-copie). Les lettres de la MRZ sont remises,
+   * les accents et la fin des prénoms coupés viennent de l'imprimé. Prénoms en plus de la MRZ acceptés en fin de ligne seulement.
+   */
+  function prenomsTolerants(lignes, motsMrz, tronques) {
+    if (!motsMrz.length || motsMrz[0].length < 3) return null;
+    let best = null;
+    for (const l of lignes) {
+      const w = mots(l);
+      for (let i = 0; i < w.length; i++) for (let j = i; j < w.length; j++) {
+        const ex = extrait(l, w[i].debut, w[j].fin);
+        const nbMots = (ex.texte.match(/[\p{L}\d'’]*\p{L}[\p{L}\d'’]*/gu) || []).length;
+        const finDeLigne = j === w.length - 1;
+        if (nbMots < motsMrz.length || (nbMots > motsMrz.length && !finDeLigne)) continue;
+        const r = corrigerSelonMrz(ex.texte, motsMrz, { prefixe: tronques });
+        if (!r || !r.corrigees) continue;
+        const complete = nbMots > motsMrz.length || (tronques && cle(r.texte).length > motsMrz.join('').length);
+        if (complete && /\b(sexe|sex|n[ée]e?|nationalit\w*|date|lieu|taille|signature)\b/i.test(sansAccent(ex.texte))) continue;
+        const cand = Object.assign(ex, { texte: r.texte, doute: [], complete, autresPrenoms: complete, parMots: true, tolere: r.corrigees, score: l.score, ligne: l });
+        // à corrections égales : la suite la plus longue (prénoms en plus en fin de ligne, comme pour la lecture exacte)
+        if (!best || r.corrigees < best.tolere || (r.corrigees === best.tolere && cand.texte.length > best.texte.length)) best = cand;
+      }
+    }
     return best;
   }
 
@@ -242,25 +313,45 @@
   }
   // intitulés d'autres renseignements : une date de leur ligne ne leur appartient pas au libellé de la ligne du dessus
   const AUTRE_INTITULE = /d[ée]l[il1]vr|val[a-z1]{0,3}ble|jusqu|n[ée]\(?[ae]?s?\)?\s*le|\bpar\b|signature|adresse|expir|naissance|date/i;
-  /** Date située sur la ligne du libellé (après lui), ou sur la ligne suivante si celle-ci n'a pas son propre intitulé. */
+  /**
+   * Ligne située juste sous une autre, alignée à gauche (positions connues) ; sinon la suivante dans l'ordre de lecture.
+   * (L'ordre de lecture peut placer avant elle un intitulé voisin, à droite : « Domicile » à côté de « Date de délivrance ».)
+   */
+  function ligneDessous(lignes, i) {
+    const b = boiteDe(lignes[i]);
+    if (!b) return lignes[i + 1] || null;
+    const c = lignes.filter(l => l !== lignes[i] && boiteDe(l)).map(l => ({ l, q: boiteDe(l) }))
+      .filter(({ q }) => q.y > b.y + b.h * 0.5 && q.y < b.y + b.h * 3.5 && Math.abs(q.x - b.x) < Math.max(b.h * 3, 40))
+      .sort((u, v) => u.q.y - v.q.y)[0];
+    return c ? c.l : null;
+  }
+  /** Date située sur la ligne du libellé (après lui), ou sur la ligne dessous si celle-ci n'a pas son propre intitulé. */
   function dateApres(lignes, libelle) {
     for (let i = 0; i < lignes.length; i++) {
       const m = lignes[i].texte.match(libelle);
       if (!m) continue;
       const suite = datesDe(lignes[i].texte.slice(m.index));
       if (suite.length) return suite[0].iso;
-      if (i + 1 < lignes.length && !AUTRE_INTITULE.test(lignes[i + 1].texte)) { const d = datesDe(lignes[i + 1].texte); if (d.length) return d[0].iso; }
+      const dessous = ligneDessous(lignes, i);
+      if (dessous && !AUTRE_INTITULE.test(dessous.texte)) { const d = datesDe(dessous.texte); if (d.length) return d[0].iso; }
     }
     return null;
   }
   /** Chiffres lus après un libellé (« 9a 99 2O28 » → « 9?992?28 »… : une lettre compte comme un chiffre illisible), ou null. */
-  function chiffresApres(lignes, libelle) {
-    for (const l of lignes) {
-      const m = l.texte.match(libelle);
-      if (!m) continue;
-      const reste = l.texte.slice(m.index + m[0].length).replace(/^[^\d]*?(?=[\dA-Za-z]{1,2}[\s.,\/_-]*\d)/, '');
+  function chiffresApres(lignes, libelle, dessousAussi = false) {
+    const chiffres = t => {
+      const reste = t.replace(/^[^\d]*?(?=[\dA-Za-z]{1,2}[\s.,\/_-]*\d)/, '');
       const ch = reste.replace(/[^0-9A-Za-z]/g, '').replace(/[A-Za-z]/g, '?').slice(0, 8);
       return /\d/.test(ch) ? ch : null;
+    };
+    for (let i = 0; i < lignes.length; i++) {
+      const l = lignes[i], m = l.texte.match(libelle);
+      if (!m) continue;
+      const ch = chiffres(l.texte.slice(m.index + m[0].length));
+      if (ch && (ch.match(/\d/g) || []).length >= 4) return ch;
+      // passeport, CNI récente : la date est sous son intitulé
+      if (dessousAussi) { const d = ligneDessous(lignes, i); if (d && !AUTRE_INTITULE.test(d.texte)) { const c2 = chiffres(d.texte); if (c2) return c2; } }
+      if (ch) return ch;
     }
     return null;
   }
@@ -287,6 +378,15 @@
     if (lue && dureeValidite(lue, exp)) return { valeur: lue, etat: 'vert', note: `Cohérente avec l'expiration (${dureeValidite(lue, exp)} ans)` };
     const candidats = toutes.filter(d => d !== naissance && d < exp && dureeValidite(d, exp));
     if (candidats.length === 1) return { valeur: candidats[0], etat: lue ? 'orange' : 'vert', note: lue ? `Date lue près du libellé incohérente : retenue celle qui correspond à l'expiration (${dureeValidite(candidats[0], exp)} ans), à vérifier` : `Seule date imprimée cohérente avec l'expiration (${dureeValidite(candidats[0], exp)} ans)` };
+    // chiffres mal lus : parmi expiration − 5, 10 ou 15 ans (même jour ou lendemain), celle qui ressemble le plus aux chiffres lus
+    const lus = chiffresApres(lignes, LIBELLE_DELIVRANCE, true);
+    if (lus) {
+      const lendemain = iso => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); };
+      const cands = [5, 10, 15].flatMap(n => { const f = ajouterAns(exp, -n); return [f, lendemain(f)]; }).filter(d => d !== naissance && dureeValidite(d, exp));
+      const tri = cands.map(d => ({ d, n: ressemblance(d, lus) })).sort((a, b) => b.n - a.n);
+      if (tri.length && tri[0].n >= Math.min(6, lus.length - 1) && (tri.length < 2 || tri[1].n < tri[0].n))
+        return { valeur: tri[0].d, etat: 'orange', note: `${lue ? 'Date lue incohérente avec l\'expiration' : 'Date mal lue'} : proposée d'après l'expiration (${dureeValidite(tri[0].d, exp)} ans) et les chiffres lus, à vérifier sur la pièce` };
+    }
     if (lue) return { valeur: lue, etat: 'orange', note: 'Incohérente avec la date d\'expiration : vérifier sur la pièce' };
     return null;
   }
@@ -339,13 +439,23 @@
     const sansDeuxPoints = v => v.replace(/^(\S+?)\s*[:：]\s*/, '$1 ');
     const surLigne = (l, v) => { const i = l.texte.indexOf(v); return i >= 0 ? portion((l.caracteres || []).slice(i, i + v.length)) : null; };
     // 0. sur la ligne du nom, après le nom de la MRZ (passeport : « DUPONT ép. MARTIN », « DUPONT usage MARTIN »)
+    //    nom lu avec une lettre fausse, mention collée au nom (« DUPONTép. MARTIN ») ou lue dans un bloc à part : acceptés aussi
     const kNom = cle(nomMrz || '');
-    if (kNom) for (const l of lignes) {
+    const finitParNom = avant => {
+      const k = cle(avant);
+      if (k.endsWith(kNom)) return true;
+      if (kNom.length < 4) return false;
+      // derniers mots de « avant », pas plus long que le nom : une lettre fausse, en trop ou en moins tolérée
+      return [-1, 0, 1].some(e => k.length >= kNom.length + e && distance(k.slice(k.length - kNom.length - e), kNom) <= tolMot(kNom.length));
+    };
+    if (kNom) for (const l of lignes.concat(lignesReunies(lignes))) {
       const t = propre(l.texte);
-      for (const m of t.matchAll(/\s(?=\S)/g)) {
-        const avant = t.slice(0, m.index), apres = t.slice(m.index + 1);
-        if (!cle(avant).endsWith(kNom) || !MENTION_USAGE.test(apres)) continue;
-        if (valable(apres)) return { texte: sansDeuxPoints(apres), ligne: l, portion: surLigne(l, apres) };
+      for (let i = 1; i < t.length; i++) {
+        if (/\s/.test(t[i]) || !/[\p{L}\s]/u.test(t[i - 1])) continue;
+        if (!/\s/.test(t[i - 1]) && !/^[ÉEéeDdVvUu]/.test(t[i])) continue;   // collée au nom : seulement le début d'une mention
+        const avant = t.slice(0, i), apres = t.slice(i).trim();
+        if (!MENTION_USAGE.test(apres) || !finitParNom(avant)) continue;
+        if (valable(apres)) return { texte: sansDeuxPoints(apres), ligne: l, portion: l.reunie ? null : surLigne(l, apres) };
       }
     }
     for (let i = 0; i < lignes.length; i++) {
@@ -393,7 +503,10 @@
         n.doute.length ? `Lettre(s) à vérifier : ${n.doute.map(d => d.autre ? `${d.lettre} ou ${d.autre}` : d.lettre).join(', ')}` : '');
       stats.nom = n.doute.length ? 'exact, accent douteux' : 'exact';
     } else if (n) {
-      champ('nom', c.nom, 'orange', 'MRZ', `Imprimé lu « ${n.texte} » (approchant) : vérifier accents et tirets`);
+      // une lettre mal lue : lettres de la MRZ remises dans l'imprimé (accents, tirets et espaces de l'imprimé gardés)
+      const r = corrigerSelonMrz(n.texte, String(c.nom || '').split(/\s+/).map(cle).filter(Boolean));
+      if (r && r.corrigees) champ('nom', r.texte, 'orange', 'MRZ + imprimé', `${r.corrigees > 1 ? r.corrigees + ' lettres mal lues corrigées' : 'Une lettre mal lue corrigée'} d'après la MRZ, à vérifier sur la pièce`);
+      else champ('nom', c.nom, 'orange', 'MRZ', `Imprimé lu « ${n.texte} » (approchant) : vérifier accents et tirets`);
       stats.nom = 'approchant';
     } else {
       champ('nom', c.nom, 'orange', 'MRZ', 'Non retrouvé dans l\'imprimé : vérifier accents et tirets');
@@ -415,13 +528,19 @@
       if (r.retablie) { p.texte = r.texte; notes.push('Prénoms lus collés : virgules rétablies d\'après la MRZ, à vérifier sur la pièce'); }
       const sm = separateursModele(p.texte, modele, modele === 'ancienne' ? prenomsMrzAncienne(mrz) : null);
       if (sm.change) { p.texte = sm.texte; notes.push(`Séparateurs remis à la forme de la pièce (${modele === 'ancienne' ? 'ancienne CNI : virgule et espace' : 'virgule sans espace'}), à vérifier`); }
+      if (p.tolere) notes.push(`${p.tolere > 1 ? p.tolere + ' lettres mal lues corrigées' : 'Une lettre mal lue corrigée'} d'après la MRZ, à vérifier sur la pièce`);
       if (p.complete) notes.push('Prénoms en plus de ceux de la MRZ, complétés depuis l\'imprimé : la fin n\'est pas contrôlable par la MRZ, à vérifier sur la pièce');
       if (p.doute.length) notes.push(`Lettre(s) à vérifier : ${p.doute.map(d => d.autre ? `${d.lettre} ou ${d.autre}` : d.lettre).join(', ')}`);
       champ('prenoms', p.texte, notes.length ? 'orange' : 'vert', 'MRZ + imprimé', notes.join(' ; '));
       stats.prenoms = p.complete ? 'complétés' : (p.doute.length ? 'exacts, accent douteux' : 'exacts');
     } else {
-      champ('prenoms', c.prenoms, c.prenomsTronques ? 'rouge' : 'orange', 'MRZ',
-        c.prenomsTronques ? 'Prénoms coupés dans la MRZ et non retrouvés dans l\'imprimé : à compléter' : 'Non retrouvés dans l\'imprimé : vérifier accents');
+      // repli sur la MRZ : prénoms séparés selon le modèle de pièce (ancienne CNI : « , » et les limites de la MRZ ; sinon « , »)
+      let v = c.prenoms;
+      if (modele === 'ancienne') { const g = prenomsMrzAncienne(mrz); if (g && g.length) v = g.join(SEPARATEUR.ancienne); }
+      else if (modele) v = String(c.prenoms || '').split(/\s+/).filter(Boolean).join(SEPARATEUR[modele]);
+      champ('prenoms', v, c.prenomsTronques ? 'rouge' : 'orange', 'MRZ',
+        c.prenomsTronques ? 'Prénoms coupés dans la MRZ et non retrouvés dans l\'imprimé : à compléter'
+          : `Non retrouvés dans l'imprimé${modele ? ', séparés selon la forme de la pièce' : ''} : vérifier les accents${modele && modele !== 'ancienne' ? ' et les prénoms composés (Jean-Baptiste…)' : ''}`);
       stats.prenoms = 'non retrouvés';
     }
     F.prenoms.ligne = p ? p.ligne : null;

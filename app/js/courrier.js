@@ -35,6 +35,29 @@ Nous restons à votre disposition pour toute question et vous prions d'agréer, 
   signature: 'Les professeurs organisateurs du voyage'
 };
 export const CHAMPS_RELANCE = '{prenom} {nom} {classe} {depart} {retour} {etablissement} {manque}';
+/** Message joint à une AST préparée par l'appli (page de garde du PDF et texte du courriel). */
+export const AST_DEFAUT = {
+  titre: 'Voyage scolaire au Royaume-Uni : autorisation de sortie du territoire à compléter et signer',
+  corps: `Madame, Monsieur,
+
+Votre enfant {prenom} {nom}, élève de {classe}, est inscrit au voyage scolaire au Royaume-Uni organisé du {depart} au {retour}.
+
+Vous trouverez avec ce message l'autorisation de sortie du territoire (formulaire Cerfa 15646), préremplie d'après les pièces d'identité que vous nous avez transmises. À ce jour, il nous manque ou il faut corriger :
+
+{manque}
+
+Merci de vérifier chaque case du formulaire, de compléter celles qui sont restées vides (lieux de naissance, adresse…), puis de le dater et de le signer. Rendez-le avec la copie de votre pièce d'identité, par l'intermédiaire de votre enfant.
+
+Nous restons à votre disposition pour toute question et vous prions d'agréer, Madame, Monsieur, l'expression de nos salutations distinguées.`,
+  signature: 'Les professeurs organisateurs du voyage'
+};
+/** Texte d'un courrier (titre, corps, signature) pour un élève, sans mise en page : pour un courriel. */
+export function texteMessage(modele, e, voyage) {
+  const x = e.identite || { nom: e.nom, prenoms: e.prenom };
+  const valeurs = { prenom: premierPrenom(x.prenoms) || e.prenom, nom: x.nom, classe: e.classe || '—', depart: fr(voyage.depart), retour: fr(voyage.retour), etablissement: voyage.etablissement || '',
+    manque: (e.manque || []).map(m => `– ${m}`).join('\n') };
+  return { sujet: modele.titre, corps: `${modele.corps.replace(/\{(\w+)\}/g, (m, k) => valeurs[k] ?? m)}\n\n${modele.signature}` };
+}
 
 const PAYS = { FRA: 'France', BEL: 'Belgique', DEU: 'Allemagne', D: 'Allemagne', ESP: 'Espagne', ITA: 'Italie', PRT: 'Portugal', NLD: 'Pays-Bas', LUX: 'Luxembourg', CHE: 'Suisse', GBR: 'Royaume-Uni',
   DZA: 'Algérie', MAR: 'Maroc', TUN: 'Tunisie', TUR: 'Turquie', SEN: 'Sénégal', MLI: 'Mali', CIV: 'Côte d\'Ivoire', ROU: 'Roumanie', POL: 'Pologne' };

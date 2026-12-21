@@ -280,3 +280,7 @@ label.case.verifie { font-weight: 700; margin-top: 8px; }
 .ast-extraits.ceam .extrait { width: auto; height: 40px; max-height: 40px; max-width: 100%; }
 .ast-extraits.ceam .extrait.grand { width: 100%; height: auto; max-height: none; max-width: 760px; }
 #message button { margin-left: 8px; }
+/* AST préparée par l'appli : indicateur « Éditer l'AST » (orange : à faire ; gris : AST déjà bonne) */
+.edit-ast { margin-left: 6px; padding: 1px 7px; font-size: .8rem; border-radius: 6px; border: 2px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+.edit-ast.orange { border-color: var(--warn); }
+table.lot-ast td { padding: 6px; vertical-align: middle; }

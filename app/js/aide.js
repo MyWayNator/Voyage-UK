@@ -42,7 +42,8 @@ export const ECRANS = {
     'Un dossier modifié depuis sa dernière vérification repasse « à revérifier ».',
     'Case « Expire » : date d\'expiration puis date de délivrance de la pièce (« dél. ? » et ⚠️ si elle n\'est pas saisie).',
     '⚠️ signale un manque ou un point à vérifier : survolez-le pour le détail. Sur ordinateur, le tableau prend toute la largeur ; le PDF est en A4 paysage.',
-    'Les deux PDF (tableau récapitulatif, fiches de contrôle) suivent la sélection et l\'ordre affichés.'],
+    'Les deux PDF (tableau récapitulatif, fiches de contrôle) suivent la sélection et l\'ordre affichés.',
+    'Colonne AST : ✎ ouvre l\'AST préremplie (orange : AST absente ou à corriger ; gris : AST déjà bonne). Filtre « AST à corriger », puis « Préparer toutes ces AST » : préparation en lot.'],
     piege: 'Écran pensé pour un ordinateur : sur téléphone, le tableau défile de côté.' },
   lot: { titre: 'Déposer des documents', lignes: [
     'Importez un PDF de photocopies ou des photos (CNI, passeports, AST, CEAM, dans n\'importe quel ordre) : une carte par document, les unes sous les autres. Pendant la lecture, l\'appli indique la photo en cours (« Photo 3/10 : lecture du texte… »).',
@@ -51,7 +52,10 @@ export const ECRANS = {
     'Le bouton « Valider » prend la couleur de la certitude. Vert : la destination est écrite dans le bouton (« Valider → NOM Prénom · mère »), un toucher suffit. Orange ou rouge : choisissez l\'élève (ou « Autre élève… », « Nouvel élève ») et, pour un adulte, la place (mère, père, autre responsable) ; en rouge, cochez aussi « J\'ai vérifié sur la pièce ».',
     'La destination est recalculée pendant que vous corrigez le nom ou la date ; un choix fait à la main n\'est jamais remplacé.',
     'Pièce d\'un adulte : le parent est retrouvé parmi les responsables importés de l\'ENT (sinon comme signataire d\'une AST). Parent de plusieurs élèves du voyage : une case par dossier, toutes cochées.',
-    'Après « Valider » : « Rangée dans le dossier de … » avec « Annuler » pendant 10 secondes.'],
+    'Après « Valider » : « Rangée dans le dossier de … » avec « Annuler » pendant 10 secondes.',
+    'Pendant la lecture, l\'écran reste allumé (si l\'appareil le permet).',
+    'Lecture tolérante : une lettre mal lue (deux pour un nom long) dans le nom, le nom d\'usage ou les prénoms est corrigée d\'après la bande MRZ, en orange « à vérifier sur la pièce » ; les accents restent ceux de l\'imprimé.',
+    'Sous les cartes, « Exporter les diagnostics de cette vague » : le diagnostic anonyme de chaque document validé (comme en mode test), pour signaler une lecture difficile. Gardé seulement sur cet écran, effacé dès que vous le quittez ; rien n\'est envoyé.'],
     piege: 'Sur fond rouge, regardez la pièce papier avant de cocher « J\'ai vérifié ».' },
   saisie: { titre: 'Pièce d\'identité', lignes: [
     'Recopiez exactement ce qui est écrit sur la pièce : majuscules, accents, tirets, virgules entre les prénoms.',
@@ -67,8 +71,18 @@ export const ECRANS = {
     'Remplie en ligne, l\'AST est lue et comparée aux pièces du dossier ; manuscrite, les champs sont préremplis d\'après les pièces déjà saisies. Dans les deux cas, sous chaque case à remplir, l\'extrait de la photo correspondant (nom, prénoms, nom d\'usage, case Père/Mère, téléphone, courriel, dates, signature) permet de comparer d\'un coup d\'œil.',
     'Case « Nom d\'usage » du parent (souvent le nom d\'épouse) : le signataire est retrouvé par son nom ou son nom d\'usage. Le livret de famille n\'est exigé que si le nom de l\'enfant ne se retrouve dans aucun nom du parent (une partie d\'un nom composé suffit).',
     'Partie 5 de l\'AST (pièce du parent jointe) : cochez le type de pièce et saisissez la date de délivrance ; elle est comparée à la date de délivrance de la pièce du parent reçue, pour vérifier que c\'est la même.',
-    'Vérifiez sur l\'image la date « valable jusqu\'au », la case cochée (père, mère…) et la signature, puis cochez « signée ».'],
+    'Vérifiez sur l\'image la date « valable jusqu\'au », la case cochée (père, mère…) et la signature, puis cochez « signée ».',
+    'Fin de validité : rouge avant le retour ; orange du jour du retour à une semaine après (peu ou pas de marge en cas de retard) ; l\'AST reste acceptée.'],
     piege: 'Le signataire doit être le parent dont la pièce est jointe ; si son nom diffère de celui de l\'enfant, le livret de famille sera demandé.' },
+  astPrep: { titre: 'AST préremplie par l\'appli', lignes: [
+    'Possible dès que le dossier a la pièce de l\'enfant et celle d\'un parent : bouton « Éditer l\'AST préremplie » dans la rubrique AST du dossier, ou ✎ dans la colonne AST de la vérification.',
+    'Le formulaire officiel Cerfa 15646 (PDF à remplir de service-public.gouv.fr) est choisi une fois et gardé sur l\'appareil.',
+    'Parent proposé : le signataire de l\'AST reçue, sinon la mère, puis le père ; changeable en haut.',
+    'Vert : tiré d\'une pièce, de l\'ENT (téléphone) ou du voyage (fin = retour + 1 mois, modifiable). Orange : à compléter (lieux de naissance, adresse…) ou repris d\'une AST déjà validée, sans vérification sur une pièce. Une valeur contestée de l\'AST reçue (une mauvaise date…) n\'est jamais reprise. Signature et date de signature restent vierges.',
+    '« PDF » : le message à la famille (ce qui manque ou est à corriger) puis le Cerfa, modifiable à l\'écran par la famille. « Envoyer par courriel » : depuis votre boîte ; le PDF est joint par la feuille de partage de l\'appareil (téléphone, Chrome ou Edge récents), sinon il est téléchargé et le courriel prérempli s\'ouvre : joignez-le.',
+    'Sans AST bonne, l\'AST préparée est gardée dans le dossier « à faire signer » (orange) jusqu\'au retour de l\'exemplaire signé ; si l\'AST retenue est déjà bonne, seul le PDF est fabriqué. Une AST signée encore valable au retour reste la retenue (l\'AST préparée est gardée à côté) ; rien n\'est jamais effacé.',
+    'En lot (vérification, filtre « AST à corriger ») : une case par dossier, toutes cochées (« Tout cocher / Tout décocher ») ; « Télécharger les PDF (.zip) », un par famille (classe-NOM-Prénom), ou « Un seul PDF à imprimer » ; « Envoyer » famille par famille, la colonne Envoi passe de « à envoyer » à « envoyée le … ».'],
+    piege: 'L\'ENT ne donne pas les courriels : l\'adresse vient d\'une AST déjà validée, sinon saisissez-la. Relisez le PDF avant de l\'envoyer.' },
   ceam: { titre: 'Carte européenne d\'assurance maladie', lignes: [
     'Nom, prénoms, date de naissance et expiration sont lus sur la carte et comparés à la pièce d\'identité.',
     'Un certificat provisoire de remplacement se saisit ici aussi (case à cocher).'],
@@ -109,6 +123,8 @@ export const ECRANS = {
 };
 
 /** « Que faire ? » pour une alerte du bilan d'un dossier. */
+ECRANS.astLot = ECRANS.astPrep;
+
 export function queFaire(item, p) {
   const t = item.texte || '';
   switch (item.cle) {
@@ -121,6 +137,8 @@ export function queFaire(item, p) {
       return 'Vérifiez la pièce retenue ; corrigez-la avec « Corriger » ou retenez une autre pièce reçue.';
     case 'ast':
       if (/fournir/.test(t)) return 'Demandez l\'AST (Cerfa 15646) remplie et signée par un parent. À réception, photographiez-la depuis ce dossier.';
+      if (/préparée par l'appli/.test(t)) return 'AST préparée par l\'appli et envoyée à la famille : à réception de l\'exemplaire daté et signé, photographiez-le (il devient l\'AST retenue).';
+      if (/peu ou pas de marge/.test(t)) return 'L\'AST finit le jour du retour ou dans la semaine qui suit : en cas de retard, elle ne serait plus valable. Proposez à la famille une AST refaite (« Éditer l\'AST préremplie » : fin au retour + 1 mois).';
       if (/non signée/.test(t)) return 'L\'AST doit être signée : rendez-la à la famille pour signature, puis « Corriger » et cochez « signée ».';
       if (/avant le retour/.test(t)) return 'L\'AST n\'est pas valable jusqu\'au retour : une nouvelle AST est nécessaire (« Nouvelle AST (refaite) »).';
       return 'Vérifiez l\'AST : nom de l\'enfant, signataire, date de fin.';
@@ -182,6 +200,11 @@ export const TACHES = [
     'Photographiez l\'AST depuis le dossier de l\'élève, ou avec les autres documents dans « Déposer des documents ».',
     'Remplie en ligne, elle est lue ; manuscrite, recopiez chaque case d\'après l\'extrait affiché dessous (« Compléter d\'après le dossier » remplit les cases vides).',
     'Vérifiez la date de fin, la case cochée, la signature, puis « Valider » : l\'AST est rangée d\'après le nom et la date de naissance de l\'enfant.'] },
+  { titre: 'Refaire des AST incomplètes ou erronées', aller: ['verification'], etapes: [
+    'Élèves → Vérification, filtre « AST à corriger », puis « Préparer toutes ces AST ».',
+    'La première fois, choisissez le formulaire officiel Cerfa 15646 (PDF à remplir).',
+    'Cochez les familles, puis « Télécharger les PDF (.zip) » ou « Un seul PDF à imprimer », ou « Envoyer » famille par famille depuis votre boîte.',
+    'À réception de l\'AST signée, photographiez-la : elle remplace l\'AST « à faire signer ».'] },
   { titre: 'Un élève a donné une CNI et un passeport', aller: ['voyageurs'], etapes: [
     'Photographiez les deux : l\'appli demande « Remplacer » (l\'ancienne est effacée), « Garder celle du dossier » ou « Garder les deux » (autre nationalité).',
     'Seule la pièce retenue figure sur les documents officiels : c\'est celle que l\'élève emportera.',

@@ -194,6 +194,6 @@ const operation = (mode, f) => ouvrir().then(db => new Promise((ok, ko) => {
   const t = db.transaction('modeles', mode), req = f(t.objectStore('modeles'));
   t.oncomplete = () => { db.close(); ok(req && req.result); }; t.onerror = () => { db.close(); ko(t.error); };
 }));
-export const modeleGarde = async () => { try { return (await operation('readonly', s => s.get('homeoffice'))) || null; } catch { return null; } };
-export const garderModele = async (octets, nom) => { try { await operation('readwrite', s => s.put({ octets, nom, le: new Date().toISOString() }, 'homeoffice')); return true; } catch { return false; } };
-export const oublierModele = async () => { try { await operation('readwrite', s => s.delete('homeoffice')); } catch { /* rien */ } };
+export const modeleGarde = async (cle = 'homeoffice') => { try { return (await operation('readonly', s => s.get(cle))) || null; } catch { return null; } };
+export const garderModele = async (octets, nom, cle = 'homeoffice') => { try { await operation('readwrite', s => s.put({ octets, nom, le: new Date().toISOString() }, cle)); return true; } catch { return false; } };
+export const oublierModele = async (cle = 'homeoffice') => { try { await operation('readwrite', s => s.delete(cle)); } catch { /* rien */ } };

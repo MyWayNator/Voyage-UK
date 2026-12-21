@@ -57,6 +57,11 @@ const autresPieces = (p, type) => [...((p.autres || {})[type] || [])].filter(x =
 
 // pièces des responsables légaux gardées dans le dossier de l'élève
 export const PARENTS = ['pere', 'mere', 'tuteur'];
+/** AST dont la fin tombe entre le retour et retour + 7 jours (inclus) : orange, peu ou pas de marge. */
+export const MARGE_AST_JOURS = 7;
+export const ajouterJours = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** Fin de validité proposée pour une AST refaite par l'appli : retour + n mois (même jour). */
+export const ajouterMois = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'), j = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(j, fin)); return d.toISOString().slice(0, 10); };
 export const LIBELLE_PARENT = { pere: 'père', mere: 'mère', tuteur: 'autre responsable' };
 // ---------- noms de naissance et noms d'usage ----------
 // Mentions qui précèdent un nom d'usage (service-public F868, RNIV) : époux/épouse de, ép., EP, EPS, EPSE,
@@ -166,8 +171,11 @@ export function bilan(p, v) {
       const notes = [], etats = [];
       if (!a.finValidite) { etats.push('rouge'); notes.push('date de fin de validité à saisir'); }
       else if (a.finValidite < v.retour) { etats.push('rouge'); notes.push(`valable jusqu'au ${fr(a.finValidite)}, avant le retour`); }
+      else if (a.finValidite <= ajouterJours(v.retour, MARGE_AST_JOURS)) { etats.push('orange'); notes.push(`valable jusqu'au ${fr(a.finValidite)} : peu ou pas de marge après le retour, en cas de retard l'AST ne serait plus valable`); }
       else notes.push(`valable jusqu'au ${fr(a.finValidite)}`);
-      if (!a.signee) { etats.push('rouge'); notes.push('non signée'); }
+      // AST préparée par l'appli : envoyée à la famille, en attente de l'exemplaire signé
+      if (a.prepare && !a.signee) { etats.push('orange'); notes.push('préparée par l\'appli, à faire signer : en attente de l\'exemplaire signé'); }
+      else if (!a.signee) { etats.push('rouge'); notes.push('non signée'); }
       const nomEnfant = id ? id.nom : p.nom;
       if (a.enfantNom && cle(a.enfantNom) !== cle(nomEnfant)) { etats.push('orange'); notes.push(`enfant nommé ${a.enfantNom} sur l'AST`); }
       add('ast', 'Autorisation de sortie (AST)', pire(etats), notes.join(' ; '));
