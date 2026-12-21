@@ -5,7 +5,7 @@ Rien de ce panier n'est codé tant que la mise à jour n'est pas lancée (« vid
 
 | N° | Ajoutée le | Modification | Détail |
 | --- | --- | --- | --- |
-| — | — | *Panier vide* | — |
+| 1 | 21/12/2026 | Import ENT : courriels et adresses postales des responsables | **Demande de David (21/12/2026)** : « on prend tout ce qui peut s'avérer utile » (courriels et adresses). **Constat** : l'import des fiches de l'ENT reconnaît déjà les intitulés « Email » et « Adresse », mais en jette la valeur (choix du 13/12 : téléphones seuls) ; le diagnostic du 13/12 comptait 43 courriels pour 30 fiches. **À faire** : garder pour chaque responsable ses courriels et son adresse (chiffrés, effacés après le voyage comme les téléphones), les afficher et les corriger dans les responsables du dossier ; AST préremplie : courriel en vert (source ENT) et adresse du parent découpée dans les cases du Cerfa (n°, extension, type de voie, voie, code postal, commune, pays), en orange « à vérifier » car le découpage peut se tromper ; courriel prérempli de l'envoi des AST. Pas dans le Carnet de route (fiche validée le 13/12 sans ces champs). **Avant de coder** : diagnostic anonymisé d'un PDF de l'ENT (forme des adresses sur une ou plusieurs lignes, courriels coupés sur deux lignes, plusieurs courriels par responsable). |
 
 ## Rappels pour David (rien à coder)
 
