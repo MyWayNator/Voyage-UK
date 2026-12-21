@@ -792,6 +792,8 @@ function reunirContacts(l1 = [], l2 = []) {
     if (!m) { out.push({ ...k, mobile: [...(k.mobile || [])], domicile: [...(k.domicile || [])] }); continue; }
     for (const t of ['mobile', 'domicile']) for (const n of k[t] || []) if (!m[t].includes(n)) m[t].push(n);
     m.civilite = m.civilite || k.civilite;
+    m.email = m.email || k.email || '';
+    if (!(m.adresse || []).length && (k.adresse || []).length) m.adresse = [...k.adresse];
   }
   return out;
 }
@@ -986,7 +988,7 @@ VUES.imports = c => {
           let e = choix === '+' ? null : b.eleves.find(y => y.id === choix);
           if (!e) { e = { id: base.nouvelId(), nom: f.nom, prenom: f.prenom, naissance: f.naissance, classe: f.classe, inscrit: false, dossier: null }; b.eleves.push(e); }
           n++;
-          e.contacts = f.contacts.map(({ civilite, nom, prenom, role, lien, mobile, domicile }) => ({ civilite, nom, prenom, role, lien, mobile, domicile }));
+          e.contacts = f.contacts.map(({ civilite, nom, prenom, role, lien, mobile, domicile, email, adresse }) => ({ civilite, nom, prenom, role, lien, mobile, domicile, email: email || '', adresse: adresse || [] }));
           e.contactsLe = le;
           if (!e.classe && f.classe) e.classe = f.classe;
         }
@@ -1035,7 +1037,7 @@ VUES.imports = c => {
     h('p', { class: 'hint' }, 'Dans Pronote, copiez la liste des élèves (colonnes Nom, Prénom, Né(e) le, Classe) puis collez-la dans la zone ci-dessus ; un fichier CSV ou texte convient aussi. Les imports s\'ajoutent sans doublon et ne suppriment rien.'), apercuPronote);
   const avecTel = inscrits.filter(e => (e.contacts || []).some(k => k.mobile.length)).length;
   const carteEnt = carte('Fiches de l\'ENT (responsables et téléphones)', a.eleves.some(e => e.contacts) ? `${avecTel} inscrit(s) sur ${inscrits.length} avec au moins un portable` : 'aucune fiche importée', false,
-    h('p', { class: 'hint' }, 'Le PDF des fiches élèves de l\'ENT (une fiche par élève) : responsables légaux, portable et téléphone du domicile au format international (+33). Ni numéro professionnel, ni courriel, ni adresse. Un nouvel import remplace les responsables des élèves concernés. Le lien (mère, père) est proposé d\'après la civilité.'),
+    h('p', { class: 'hint' }, 'Le PDF des fiches élèves de l\'ENT (une fiche par élève) : responsables légaux, portable et téléphone du domicile au format international (+33), courriel et adresse postale (pour préparer et envoyer les AST). Pas le numéro professionnel. Un nouvel import remplace les responsables des élèves concernés. Le lien (mère, père) est proposé d\'après la civilité.'),
     apercuEnt);
   const avecPhoto = inscrits.filter(e => base.photos[e.id]).length;
   const carteTrombi = carte('Trombinoscopes (photos)', Object.keys(base.photos).length ? `${avecPhoto} inscrit(s) sur ${inscrits.length} avec photo` : 'aucune photo importée', false,
@@ -1129,11 +1131,14 @@ function sectionContacts(p) {
     const civ = h('select', {}, ['', 'Mme', 'M.'].map(x => h('option', { value: x, selected: (k.civilite || '') === x }, x || '—')));
     const pre = h('input', { type: 'text', value: k.prenom || '', placeholder: 'Prénom' }), nom = h('input', { type: 'text', value: k.nom || '', placeholder: 'NOM' });
     const mob = h('input', { type: 'tel', value: (k.mobile || []).join(', '), placeholder: 'Portable' }), dom = h('input', { type: 'tel', value: (k.domicile || []).join(', '), placeholder: 'Domicile' });
+    const mail = h('input', { type: 'email', value: k.email || '', placeholder: 'Courriel' });
+    const adr = h('textarea', { rows: 3, placeholder: 'Adresse, une ligne par ligne du courrier (n° et voie, puis code postal et commune)' }); adr.value = (k.adresse || []).join('\n');
     const suppr = h('input', { type: 'checkbox' });
-    const l = { k, lien, civ, pre, nom, mob, dom, suppr };
+    const l = { k, lien, civ, pre, nom, mob, dom, mail, adr, suppr };
     lignes.push(l);
     return h('div', { class: 'ligne-contact' }, h('div', { class: 'grille' }, h('div', {}, h('label', {}, 'Lien'), lien), h('div', {}, h('label', {}, 'Civilité'), civ), h('div', {}, h('label', {}, 'Prénom'), pre), h('div', {}, h('label', {}, 'Nom'), nom),
-      h('div', {}, h('label', {}, 'Portable'), mob), h('div', {}, h('label', {}, 'Domicile'), dom)), k.nom || k.prenom ? h('label', { class: 'case' }, suppr, 'Retirer ce responsable') : null);
+      h('div', {}, h('label', {}, 'Portable'), mob), h('div', {}, h('label', {}, 'Domicile'), dom), h('div', {}, h('label', {}, 'Courriel'), mail), h('div', {}, h('label', {}, 'Adresse postale'), adr)),
+      k.nom || k.prenom ? h('label', { class: 'case' }, suppr, 'Retirer ce responsable') : null);
   };
   const numeros = (texte, quoi) => {
     const out = [];
@@ -1145,14 +1150,17 @@ function sectionContacts(p) {
     return out;
   };
   const edition = h('details', {}, h('summary', {}, contacts.length ? 'Corriger ou compléter les responsables' : 'Saisir les responsables à la main'),
-    h('p', { class: 'hint' }, 'Les numéros sont convertis au format international (+33, +44). Un nouvel import des fiches de l\'ENT remplace cette saisie.'),
+    h('p', { class: 'hint' }, 'Les numéros sont convertis au format international (+33, +44). Courriel et adresse servent à préparer et envoyer l\'AST. Un nouvel import des fiches de l\'ENT remplace cette saisie.'),
     contacts.map(ligne), ligne({}),
     h('div', { class: 'boutons serres' }, h('button', { class: 'secondaire', onclick: async () => {
       let nouveaux;
       try {
-        nouveaux = lignes.filter(l => !l.suppr.checked && (l.nom.value.trim() || l.pre.value.trim() || l.mob.value.trim() || l.dom.value.trim())).map(l => ({
-          civilite: l.civ.value, prenom: l.pre.value.trim(), nom: l.nom.value.trim().toUpperCase(), role: l.k.role || 'saisi à la main', lien: l.lien.value,
-          mobile: numeros(l.mob.value, 'portable'), domicile: numeros(l.dom.value, 'domicile') }));
+        nouveaux = lignes.filter(l => !l.suppr.checked && (l.nom.value.trim() || l.pre.value.trim() || l.mob.value.trim() || l.dom.value.trim() || l.mail.value.trim() || l.adr.value.trim())).map(l => {
+          const email = l.mail.value.trim().toLowerCase();
+          if (email && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(email)) throw new Error(`Courriel illisible : ${email}.`);
+          return { civilite: l.civ.value, prenom: l.pre.value.trim(), nom: l.nom.value.trim().toUpperCase(), role: l.k.role || 'saisi à la main', lien: l.lien.value,
+            mobile: numeros(l.mob.value, 'portable'), domicile: numeros(l.dom.value, 'domicile'), email, adresse: l.adr.value.split('\n').map(t => t.replace(/\s+/g, ' ').trim()).filter(Boolean) };
+        });
       } catch (e) { return message(e.message, true); }
       const a = structuredClone(base.annuaire);
       let e = ea && a.eleves.find(x => x.id === ea.id);
@@ -1162,11 +1170,13 @@ function sectionContacts(p) {
       const ok = await agir('Enregistrement chiffré…', async () => { await base.enregistrer(q ? [q] : [], q ? 'rattaché à l\'annuaire' : null, a); return true; });
       if (ok) { message('Responsables enregistrés.'); afficher('fiche', { id: p.id }); }
     } }, 'Enregistrer les responsables')));
-  return h('section', {}, h('h2', {}, 'Téléphones et remarques'),
+  return h('section', {}, h('h2', {}, 'Responsables, téléphones et remarques'),
     contacts.length
       ? [h('p', { class: 'hint' }, ea.contactsModifLe ? `Modifiés à la main le ${fr(ea.contactsModifLe.slice(0, 10))}.` : `Importés de l'ENT le ${fr(ea.contactsLe.slice(0, 10))}. Lien proposé d'après la civilité.`),
         contacts.map(k => h('div', { class: 'contact-ent' }, h('div', {}, h('b', {}, ENT.LIBELLE_LIEN[k.lien] || 'Contact'), ` : ${k.civilite} ${k.prenom} `, h('b', {}, k.nom), k.role && !/responsable|saisi/i.test(k.role) ? ` (${k.role})` : ''),
-          h('div', { class: 'boutons serres' }, [...k.mobile.map(n => libelleTel(n, 'portable')), ...k.domicile.map(n => libelleTel(n, 'domicile'))])))]
+          h('div', { class: 'boutons serres' }, [...k.mobile.map(n => libelleTel(n, 'portable')), ...k.domicile.map(n => libelleTel(n, 'domicile'))]),
+          k.email ? h('div', {}, '✉ ', h('a', { href: 'mailto:' + k.email }, k.email)) : null,
+          (k.adresse || []).length ? h('div', { class: 'muted' }, k.adresse.join(', ')) : null))]
       : h('p', { class: 'muted' }, 'Aucun responsable : importez les fiches de l\'ENT (Élèves → Imports) ou saisissez-les ci-dessous.'),
     edition,
     h('div', { class: 'contact-ent' }, h('label', {}, `Téléphone de ${p.prenom || 'l\'élève'}`), tel, p.telephone ? h('div', { class: 'boutons serres' }, libelleTel(p.telephone, 'élève')) : null),
@@ -2055,7 +2065,7 @@ VUES.astPrep = (c, { id, place = null }) => {
     const e = sorte === 'date' ? champDate(x.v)
       : sorte === 'qualite' ? sel([['pere', 'Père'], ['mere', 'Mère'], ['autre', 'Autre']])
       : sorte === 'type' ? sel([['', '—'], ['cni', 'Carte nationale d\'identité'], ['passeport', 'Passeport'], ['autre', 'Autre']])
-      : sorte === 'voie' ? sel([['', '—'], ...AP.TYPES_VOIE.map(t => [t, t])])
+      : sorte === 'voie' ? h('input', { type: 'text', value: x.v, list: 'types-voie' })
       : h('input', { type: k === 'courriel' ? 'email' : k === 'telephone' ? 'tel' : 'text', value: x.v });
     entrees[k] = e;
     return h('div', { class: 'champ' }, pt(x.etat), h('div', {}, h('label', {}, lib), e, h('div', { class: 'note' }, x.source)));
@@ -2071,13 +2081,14 @@ VUES.astPrep = (c, { id, place = null }) => {
     return agir('Enregistrement chiffré…', async () => { await base.enregistrer([q], 'AST préparée par l\'appli (à faire signer)'); return true; });
   };
   ap(c, retour, h('h1', {}, `AST préremplie — ${p.nom} ${p.prenom}`), blocModeleCerfa(),
+    h('datalist', { id: 'types-voie' }, AP.TYPES_VOIE.map(t => h('option', { value: t }))),
     h('section', {}, choixParent,
       h('p', { class: 'hint' }, 'Formulaire Cerfa 15646 prérempli d\'après les pièces de l\'enfant et du parent, les téléphones de l\'ENT et les dates du voyage. ', pt('vert'), ' tiré d\'une pièce, de l\'ENT ou du voyage ; ', pt('orange'), ' à compléter, ou repris d\'une AST déjà validée (sans vérification sur une pièce). Signature et date de signature restent vierges : la famille date et signe. Une valeur contestée de l\'AST reçue n\'est jamais reprise.'),
       ...groupes.map(([t, a, b]) => h('div', {}, h('h3', {}, t), h('div', { class: 'grille' }, CASES_AST_PREP().slice(a, b).map(bloc)))),
       h('p', { class: 'hint' }, bonne
         ? 'L\'AST retenue est déjà bonne (signée, valable plus d\'une semaine après le retour) : le PDF est fabriqué, le dossier n\'est pas modifié.'
         : 'À l\'enregistrement du PDF ou à l\'envoi, l\'AST préparée est gardée dans le dossier « à faire signer » jusqu\'au retour de l\'exemplaire signé. Une AST signée encore valable au retour reste la retenue ; sinon l\'AST reçue passe dans les autres pièces (rien n\'est effacé).'),
-      h('p', { class: 'hint' }, 'L\'ENT ne donne pas les courriels : l\'adresse vient d\'une AST déjà validée, sinon saisissez-la.'),
+      h('p', { class: 'hint' }, 'Courriel et adresse viennent des fiches de l\'ENT (adresse découpée par l\'appli : à relire), sinon d\'une AST déjà validée, sinon saisissez-les.'),
       h('div', { class: 'boutons' },
         h('button', { onclick: async () => {
           const val = lire(), o = await agir('Fabrication du PDF…', () => pdfAst(p, val)); if (!o) return;

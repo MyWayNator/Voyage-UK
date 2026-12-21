@@ -41,6 +41,29 @@ export function parentsPossibles(p) {
   return { presents, propose };
 }
 
+/**
+ * Adresse de l'ENT (lignes telles qu'imprimées) découpée pour le Cerfa. Diagnostic de trois classes (21/12/2026,
+ * 179 responsables) : adresses françaises sur 2 à 4 lignes ; dernière ligne « code postal commune » ; ligne d'avant
+ * « n° [lettre, BIS, TER] type de voie nom » ; lignes au-dessus : compléments (appartement, résidence, bâtiment…),
+ * ajoutés à la fin du nom de la voie (le Cerfa n'a pas de case complément). Renvoie null si la dernière ligne n'a pas de code postal.
+ */
+export function decouperAdresse(lignes) {
+  const L = (lignes || []).map(t => String(t).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (L.length < 2) return null;
+  const cp = L[L.length - 1].match(/^(\d{5})\s+(.+)$/);
+  if (!cp) return null;
+  const voie = L[L.length - 2], complements = L.slice(0, -2);
+  // seul le numéro en tête est séparé (« RUE DU 8 MAI 1945 » garde ses nombres)
+  const m = voie.match(/^(\d+)\s*(?:(BIS|TER|QUATER|[A-Z])\s+)?(.*)$/i);
+  const num = m ? m[1] : '', ext = m && m[2] ? m[2].toUpperCase() : '', reste = m ? m[3] : voie;
+  const premier = reste.split(' ')[0], cleType = cle(premier);
+  const type = TYPES_VOIE.find(t => cle(t) === cleType) || (VOIES_HORS_LISTE[cleType] || '');
+  const nom = type ? reste.slice(premier.length).trim() : reste;
+  return { adrNum: num, adrExt: ext, adrTypeVoie: type, adrVoie: [nom, ...complements].filter(Boolean).join(', '), adrCp: cp[1], adrCommune: cp[2], adrPays: 'France' };
+}
+// types de voie absents de la liste du Cerfa (la liste accepte une saisie libre)
+const VOIES_HORS_LISTE = { CHEMIN: 'Chemin', QUAI: 'Quai', COURS: 'Cours', SENTIER: 'Sentier', HAMEAU: 'Hameau', CITE: 'Cité', ALLEES: 'Allées', AV: 'Avenue', BD: 'Boulevard', RTE: 'Route', IMP: 'Impasse', PL: 'Place', CHE: 'Chemin', VOIE: 'Voie', PARC: 'Parc', DOMAINE: 'Domaine', CLOS: 'Clos', MONTEE: 'Montée', RUELLE: 'Ruelle', VENELLE: 'Venelle', ESPLANADE: 'Esplanade', PROMENADE: 'Promenade', QUARTIER: 'Quartier', FAUBOURG: 'Faubourg', MAIL: 'Mail' };
+
 /** Téléphone au format du Cerfa (10 chiffres, sans indicatif pour la France). */
 export const telCerfa = t => { let d = String(t || '').replace(/[^\d+]/g, ''); if (d.startsWith('+33')) d = '0' + d.slice(3); else if (d.startsWith('0033')) d = '0' + d.slice(4); return d.replace(/\+/g, '00'); };
 
@@ -74,6 +97,9 @@ export function preparer(p, place, v, { contacts = [], finMois = 1 } = {}) {
     || contacts.find(x => noms.includes(cle(x.nom)) && cle(String(x.prenom || '').split(/[\s,-]/)[0]) === cle(String(par.prenoms || '').split(/[\s,-]/)[0]));
   const tel = k && ((k.mobile || [])[0] || (k.domicile || [])[0]);
   if (tel) mettre('telephone', telCerfa(tel), 'ENT');
+  if (k && k.email) mettre('courriel', k.email, 'ENT');
+  const adr = k && decouperAdresse(k.adresse);
+  if (adr) for (const [key, val] of Object.entries(adr)) C[key] = val ? { v: val, etat: 'orange', source: 'ENT, découpée par l\'appli : à vérifier' } : { v: '', etat: key === 'adrExt' ? 'vert' : 'orange', source: key === 'adrExt' ? 'aucune' : 'à compléter' };
   // reprises d'une AST déjà validée de ce parent (lieux, adresse, courriel…) : orange, pas de vérification matérielle
   const asts = [p.ast, ...((p.autres || {}).ast || [])].filter(a => a && !a.invalide && nomsSignataire(a).some(n => noms.includes(cle(n))));
   for (const a of asts) {
@@ -143,6 +169,9 @@ export async function remplir(modele, val, options = {}) {
     const max = tf.getMaxLength();
     if (max && t.length > max) tf.setMaxLength(undefined);
     tf.setText(t || '');
+    // Texte trop long (adresse avec complément) : on réduit la police pour qu'il tienne dans la case.
+    const w = !max && t && tf.acroField.getWidgets()[0]?.getRectangle().width, l = w && police.widthOfTextAtSize(t, 1);
+    if (l && l * 10 > w - 4) tf.setFontSize(Math.max(5, Math.floor((w - 4) / l * 10) / 10));
   }
   const qual = { pere: '3', mere: '2', autre: '1' }[val.qualite], type = { cni: '3', passeport: '2', autre: '1' }[val.typeDoc];
   if (qual) form.getRadioGroup(N('grp_rdb_Qualite')).select(qual);

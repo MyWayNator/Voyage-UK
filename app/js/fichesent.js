@@ -2,7 +2,8 @@
 // classe) à gauche, ses « Contacts légaux » à droite (Civilité Prénom NOM (Rôle), Tél. mobile, Tél. domicile…).
 // Mise en page validée le 13/12/2026 sur le diagnostic anonymisé (outils/fiches-ent). Le PDF est lu sur l'appareil,
 // il n'est ni envoyé ni conservé. On garde, pour chaque responsable : civilité, nom, prénom, rôle, lien proposé,
-// portables et téléphone du domicile au format international (pas le numéro professionnel, ni courriel ni adresse).
+// portables et téléphone du domicile au format international (pas le numéro professionnel), courriel et adresse postale
+// (lignes telles qu'imprimées ; ajoutés le 21/12/2026 d'après le diagnostic de trois classes).
 import { cle } from './regles.js';
 
 const LIB = new URL('../lib/moteur/', import.meta.url).href;
@@ -82,6 +83,12 @@ export function lienPropose(c) {
 }
 export const LIBELLE_LIEN = { mere: 'Mère', pere: 'Père', tuteur: 'Responsable', autre: 'Autre contact' };
 
+const valeur = (c, champ, t) => {
+  t = t.replace(/\s+/g, ' ').trim();
+  if (!t) return;
+  if (champ === 'email') { const m = t.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/); if (m && !c.email) c.email = m[0].toLowerCase(); }
+  else if (champ === 'adresse') c.adresse.push(t);
+};
 function extraireFiche({ largeur, lignes: brutes }, page) {
   const mi = 0.45 * largeur, seuilValeur = mi + 0.12 * largeur;
   const lignes = brutes.map(l => ({ g: l.segs.filter(s => s.x0 < mi), d: l.segs.filter(s => s.x0 >= mi) }));
@@ -101,13 +108,20 @@ function extraireFiche({ largeur, lignes: brutes }, page) {
     const role = s.s.match(/^(.*?)\s*\(([^)]+)\)\s*$/);
     if (role && s.x0 < seuilValeur) {
       const civilite = (role[1].match(CIVILITE) || [, ''])[1];
-      cur = { civilite, ...separerNom(role[1].replace(CIVILITE, '')), role: role[2].trim(), mobile: [], domicile: [] };
+      cur = { civilite, ...separerNom(role[1].replace(CIVILITE, '')), role: role[2].trim(), mobile: [], domicile: [], email: '', adresse: [] };
       cur.lien = lienPropose(cur);
       f.contacts.push(cur); champ = null; continue;
     }
     if ((/^contacts?\b/i.test(s.s) && s.x0 < seuilValeur) || /^page\s+\d+\s+sur\s+\d+/i.test(s.s) || /^[ée]dit[ée]/i.test(s.s)) { champ = null; continue; }
     const et = s.x0 < seuilValeur && ETIQUETTES.find(([re]) => re.test(s.s));
-    if (et) { champ = et[1]; continue; }
+    if (et) {
+      champ = et[1];
+      // « Email : x@y » dans le même morceau que l'intitulé (pas vu dans les fiches, accepté)
+      const reste = s.s.replace(et[0], '').replace(/^[^:]*:\s*/, '').trim();
+      if (reste && cur) valeur(cur, champ, reste);
+      continue;
+    }
+    if (cur && (champ === 'email' || champ === 'adresse') && s.x0 >= seuilValeur - 5) { valeur(cur, champ, s.s); continue; }
     if (cur && (champ === 'mobile' || champ === 'domicile') && s.x0 >= seuilValeur - 5) {
       const n = enInternational(s.s);
       if (n) { if (!cur[champ].includes(n)) cur[champ].push(n); } else f.anomalies.push('numéro illisible');

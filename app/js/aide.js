@@ -78,11 +78,11 @@ export const ECRANS = {
     'Possible dès que le dossier a la pièce de l\'enfant et celle d\'un parent : bouton « Éditer l\'AST préremplie » dans la rubrique AST du dossier, ou ✎ dans la colonne AST de la vérification.',
     'Le formulaire officiel Cerfa 15646 (PDF à remplir de service-public.gouv.fr) est choisi une fois et gardé sur l\'appareil.',
     'Parent proposé : le signataire de l\'AST reçue, sinon la mère, puis le père ; changeable en haut.',
-    'Vert : tiré d\'une pièce, de l\'ENT (téléphone) ou du voyage (fin = retour + 1 mois, modifiable). Orange : à compléter (lieux de naissance, adresse…) ou repris d\'une AST déjà validée, sans vérification sur une pièce. Une valeur contestée de l\'AST reçue (une mauvaise date…) n\'est jamais reprise. Signature et date de signature restent vierges.',
+    'Vert : tiré d\'une pièce, de l\'ENT (téléphone, courriel) ou du voyage (fin = retour + 1 mois, modifiable). Orange : adresse de l\'ENT découpée par l\'appli (numéro, type et nom de voie, code postal, commune : à relire), à compléter (lieux de naissance…) ou repris d\'une AST déjà validée, sans vérification sur une pièce. Une valeur contestée de l\'AST reçue (une mauvaise date…) n\'est jamais reprise. Signature et date de signature restent vierges.',
     '« PDF » : le message à la famille (ce qui manque ou est à corriger) puis le Cerfa, modifiable à l\'écran par la famille. « Envoyer par courriel » : depuis votre boîte ; le PDF est joint par la feuille de partage de l\'appareil (téléphone, Chrome ou Edge récents), sinon il est téléchargé et le courriel prérempli s\'ouvre : joignez-le.',
     'Sans AST bonne, l\'AST préparée est gardée dans le dossier « à faire signer » (orange) jusqu\'au retour de l\'exemplaire signé ; si l\'AST retenue est déjà bonne, seul le PDF est fabriqué. Une AST signée encore valable au retour reste la retenue (l\'AST préparée est gardée à côté) ; rien n\'est jamais effacé.',
     'En lot (vérification, filtre « AST à corriger ») : une case par dossier, toutes cochées (« Tout cocher / Tout décocher ») ; « Télécharger les PDF (.zip) », un par famille (classe-NOM-Prénom), ou « Un seul PDF à imprimer » ; « Envoyer » famille par famille, la colonne Envoi passe de « à envoyer » à « envoyée le … ».'],
-    piege: 'L\'ENT ne donne pas les courriels : l\'adresse vient d\'une AST déjà validée, sinon saisissez-la. Relisez le PDF avant de l\'envoyer.' },
+    piege: 'Courriel et adresse viennent de l\'ENT (fiche du responsable), sinon d\'une AST déjà validée, sinon saisissez-les. Relisez le PDF avant de l\'envoyer.' },
   ceam: { titre: 'Carte européenne d\'assurance maladie', lignes: [
     'Nom, prénoms, date de naissance et expiration sont lus sur la carte et comparés à la pièce d\'identité.',
     'Un certificat provisoire de remplacement se saisit ici aussi (case à cocher).'],
@@ -175,11 +175,11 @@ export const TACHES = [
     'Dans Pronote, copiez la liste des élèves des classes concernées (Nom, Prénom, Né(e) le, Classe).',
     'Élèves → Imports : collez-la dans la zone, vérifiez l\'aperçu puis « Ajouter à l\'annuaire ».',
     'Élèves → Inscriptions : cochez « inscrit » pour chaque élève qui part.'] },
-  { titre: 'Importer les téléphones des parents (fiches de l\'ENT)', aller: ['imports'], etapes: [
+  { titre: 'Importer les contacts des parents (fiches de l\'ENT)', aller: ['imports'], etapes: [
     'Téléchargez de l\'ENT le PDF des fiches élèves (une fiche par élève, avec les contacts légaux), une classe à la fois si besoin.',
     'Élèves → Imports → « Choisir des fichiers… » (ou glissez-les sur la zone) : l\'appli reconnaît les fiches de l\'ENT.',
     'Vérifiez l\'aperçu (élèves retrouvés, à ajouter, sans portable) puis « Enregistrer dans l\'annuaire ». Supprimez ensuite le PDF de l\'ordinateur.',
-    'Les responsables et leurs numéros apparaissent dans le dossier de chaque élève (« Téléphones et remarques »), numéros cliquables ; on peut aussi les corriger ou les saisir à la main.'] },
+    'Les responsables, leurs numéros, courriels et adresses postales apparaissent dans le dossier de chaque élève (« Responsables, téléphones et remarques »), numéros et courriels cliquables ; on peut aussi les corriger ou les saisir à la main. Courriel et adresse servent à préremplir l\'AST.'] },
   { titre: 'Importer les photos (trombinoscope)', aller: ['imports'], etapes: [
     'Importez d\'abord les listes de classe (ou les fiches de l\'ENT) : les photos sont rattachées aux élèves de l\'annuaire.',
     'Téléchargez de Pronote le trombinoscope en PDF, une classe par page.',
